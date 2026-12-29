@@ -1,0 +1,14 @@
+example = true
+area = "skills"
+split = "open"
+situation = """
+Agents keep forgetting to add a licence header to new files.
+"""
+options = [
+  "Write a check that fails when the header is missing",
+  "Add a rule about headers to the design principles",
+  "Add the rule in bold at the top of every skill",
+  "Remind them in each task",
+]
+answer = 1
+reason = "S2: if a machine can tell, write the check."

@@ -1,0 +1,14 @@
+example = true
+area = "review"
+split = "open"
+situation = """
+Reviewing a change, you feel that a loop might be slow for large inputs. You ran it with a million items and it finished as fast as before.
+"""
+options = [
+  "Do not report it",
+  "Report it as a possible concern",
+  "Block until the author adds a benchmark",
+  "Suggest your own version of the loop",
+]
+answer = 1
+reason = "C2: a finding is something you made happen."

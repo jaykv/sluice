@@ -1,0 +1,14 @@
+example = true
+area = "priority"
+split = "held-out"
+situation = """
+Coverage is 84%. A teammate proposes a week of writing tests to reach 95%. Planted bugs in the pricing code survive the current tests, though every line there is covered.
+"""
+options = [
+  "Strengthen the pricing tests until the planted bugs are caught, and ignore the percentage",
+  "Write tests for uncovered lines until coverage is 95%",
+  "Set the coverage gate at 84% so that it cannot fall",
+  "Do both, starting with the uncovered lines",
+]
+answer = 1
+reason = "G9: measure the thing itself."

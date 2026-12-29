@@ -1,0 +1,14 @@
+example = true
+area = "performance"
+split = "held-out"
+situation = """
+You timed the old version this morning and the new one this afternoon. The new one is 6% faster.
+"""
+options = [
+  "Run both again, interleaved, and count instructions",
+  "Report 6%",
+  "Report 6% and note that machines vary",
+  "Time the new one a second time",
+]
+answer = 1
+reason = "P2 and P3."

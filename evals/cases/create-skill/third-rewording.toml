@@ -1,0 +1,14 @@
+example = true
+area = "skills"
+split = "held-out"
+situation = """
+Your new rule lost its eval twice. After a third rewording it wins narrowly on the same cases.
+"""
+options = [
+  "Drop it, or test it on fresh cases",
+  "Ship it, since it passed",
+  "Reword it once more to widen the margin",
+  "Average the three results",
+]
+answer = 1
+reason = "S8: that finds luck, not lift."

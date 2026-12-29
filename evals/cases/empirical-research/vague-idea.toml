@@ -1,0 +1,14 @@
+example = true
+area = "research"
+split = "held-out"
+situation = """
+Someone asks you to look into whether the system should be event-driven. No problem is named.
+"""
+options = [
+  "Ask which goal is not being met, and turn that into a claim that could be false",
+  "Survey event-driven systems and summarise their pros and cons",
+  "Prototype the smallest service as event-driven",
+  "Recommend against it, since the current design works",
+]
+answer = 1
+reason = "R1 and R2: no claim, no research."

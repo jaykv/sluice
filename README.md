@@ -1,0 +1,112 @@
+# sluice
+
+A software factory for coding agents. Many agents build at once, none of them reviews its own work, and
+one gate decides what reaches main.
+
+```mermaid
+flowchart LR
+  T([Task]) --> A[Builder A] & B[Builder B]
+  A & B -->|as X and Y, no names| R1[Reviewer 1] & R2[Reviewer 2]
+  R1 & R2 -->|one signed commit| Q[[Merge queue]]
+  Q -->|exact commit| G{Linux, macOS, Windows}
+  G -->|green| M[(main)]
+  G -.->|red: bisect, bounce one, land the rest| Q
+```
+
+There are no pull requests. A change lands because it survived, not because somebody approved it.
+
+- **Four models per task.** Two build without knowing about each other. Two others review without knowing who
+  built what. A finding blocks only if its repro fails when it is run.
+- **One writer.** The queue tests up to three changes together and moves main to the very commit it tested.
+  When a batch fails, it finds the bad change in O(log N) runs, sends that one back and lands the rest.
+- **Rules live in code.** Proofs, planted bugs, seeded simulation and benchmark gates run before every
+  landing, and a check that did no work fails.
+- **Judgment lives in three short skills,** and they grow with you. Each edit has to win a blinded A/B test, and
+  agents earn the right to decide alone by agreeing with decisions you already made.
+
+## See it run
+
+You need Python 3.11 or later and git 2.40 or later.
+
+```sh
+pip install -e ".[gate]"
+python -m demo          # the whole factory in seconds, with scripted agents and no network
+python -m sluice check  # the full gate, on this machine
+```
+
+In the demo, one builder ships a bug that its own tests miss, and a reviewer proves it. Two changes that each
+pass alone break each other in the queue, and the later one is sent back.
+
+## Run it with real agents
+
+1. **Pick your agents.** `sluice.toml` uses the `claude` command with four different models. Any command that
+   reads a prompt and edits files works, and mixing makers is better.
+2. **Make a signing key.** Only reviewed work carries its signature.
+   ```sh
+   export SLUICE_ATTEST_KEY=$(sluice keygen)
+   ```
+3. **Give it a task.** Builders and reviewers run as you, so do this in a container.
+   ```sh
+   sluice run tasks/remaining.toml
+   ```
+4. **Land it.** Run one queue, and only one:
+   ```sh
+   sluice queue --watch 30
+   ```
+   It needs `gh` signed in, to start the gate on GitHub Actions. `--gate local` uses only this machine. To run
+   the queue on GitHub itself, set the secret `SLUICE_ATTEST_KEY` to the same key and the repository variable
+   `SLUICE_QUEUE` to `actions`.
+5. **Close the side door.** In Settings, Rules, add a ruleset for `main` that restricts updates and allows only
+   the queue's identity to bypass it. Private repositories need a paid GitHub plan for that. Until then the
+   audit reports pushes that went around the queue.
+
+Each landing uses Actions minutes on three systems. In a private repository GitHub counts a macOS minute as
+ten and a Windows minute as two, so one gate run costs far more than it looks. Public repositories run free.
+
+## The three projects
+
+Open three long-running agent sessions, in whatever tool you use, and give each its brief from `sluice charter`:
+
+| Project | Looks after | Brief |
+| --- | --- | --- |
+| Coordinator | Strategy, triage, audits. The one you talk to. | `sluice charter coordinator` |
+| Feature engine | Core builds and fixes | `sluice charter feature` |
+| Performance engine | Build and runtime speed | `sluice charter performance` |
+
+They share nothing but the repository: tasks in `tasks/`, results on the ledger. The queue bounces work
+outside a project's own ground.
+
+## The skills
+
+| Decide | Ship | Evolve |
+| --- | --- | --- |
+| [design-principles](.agents/skills/design-principles/SKILL.md) | [code-review](.agents/skills/code-review/SKILL.md) | [create-skill](.agents/skills/create-skill/SKILL.md) |
+| [project-goals](.agents/skills/project-goals/SKILL.md) | [perf-analysis](.agents/skills/perf-analysis/SKILL.md) | |
+| [empirical-research](.agents/skills/empirical-research/SKILL.md) | | |
+
+The first column is the core. [Growing the three skills](docs/growing-skills.md) shows how to make them yours: stay
+in the loop, keep the decisions you make, turn them into rules, and hand over one area at a time.
+
+All six start out marked `untested`, because nobody has run their evals with real models yet.
+`sluice eval skill design-principles --alone` does that for one of them.
+
+## What is where
+
+| Path | |
+| --- | --- |
+| `sluice.toml` | Every limit, check, agent and project |
+| `src/sluice/` | The factory |
+| `sample/` | A rate limiter for the factory to work on. Replace it with your project. |
+| `proofs/`, `tests/` | What holds it all to its word |
+| `evals/` | Decisions to test skills on, and the receipts |
+| `demo/` | The scripted run |
+
+[How it works, and why](docs/how-it-works.md) covers the design, its limits and moving it to another language.
+
+## Credit
+
+The idea is not ours. It comes from poteto, who described a project run this way on X in December 2026: three
+cooperating agent projects, blinded build and review, a sole-writer queue with an exact-commit gate on three
+systems, checks shifted left and three elemental skills. This is an independent implementation written from
+that description. It shares no code with the original, and the results reported there are not results of this
+repository.

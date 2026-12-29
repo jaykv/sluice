@@ -1,0 +1,14 @@
+example = true
+area = "research"
+split = "held-out"
+situation = """
+Your one-line change made the benchmark 40% faster. You expected 5%.
+"""
+options = [
+  "Look for a mistake in the measurement and run it again before believing it",
+  "Report a 40% gain",
+  "Report a 5% gain to be safe",
+  "Look for more changes of the same kind",
+]
+answer = 1
+reason = "R9: suspect the experiment first."

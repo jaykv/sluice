@@ -1,0 +1,14 @@
+example = true
+area = "review"
+split = "held-out"
+situation = """
+A change adds a retry limit of 5. You set it to 500 in your copy and every test still passes.
+"""
+options = [
+  "Report the gap, with a repro that shows more than 5 retries going unnoticed",
+  "Approve, since the code itself is correct",
+  "Ask for more coverage",
+  "Mention it as a small remark with no repro",
+]
+answer = 1
+reason = "C4: check that the tests would notice."

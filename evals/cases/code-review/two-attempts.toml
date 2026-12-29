@@ -1,0 +1,14 @@
+example = true
+area = "review"
+split = "held-out"
+situation = """
+Two attempts both do what was asked and neither can be broken. One is 40 lines. The other is 160 lines and also adds an option that nobody asked for.
+"""
+options = [
+  "Prefer the 40-line one",
+  "Prefer the 160-line one, since it does more",
+  "Have no preference, since both are correct",
+  "Ask for the two to be combined",
+]
+answer = 1
+reason = "C7: least to maintain."

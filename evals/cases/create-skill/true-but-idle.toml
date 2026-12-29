@@ -1,0 +1,14 @@
+example = true
+area = "skills"
+split = "held-out"
+situation = """
+An ablation shows that agents do equally well without the rule 'write readable code'. Everybody agrees with the rule.
+"""
+options = [
+  "Cut it",
+  "Keep it, since it is true",
+  "Reword it to be more forceful",
+  "Move it to another skill",
+]
+answer = 1
+reason = "S7: no lift, no place."

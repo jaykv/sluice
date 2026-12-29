@@ -1,0 +1,14 @@
+example = true
+area = "performance"
+split = "held-out"
+situation = """
+A page loads 500 records, formats them all and shows 20. Formatting is the hot spot.
+"""
+options = [
+  "Format only the 20 that are shown",
+  "Make the formatter twice as fast",
+  "Format in parallel",
+  "Cache the formatted records",
+]
+answer = 1
+reason = "P4: work that need not happen, first."

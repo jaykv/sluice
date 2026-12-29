@@ -1,0 +1,14 @@
+example = true
+area = "priority"
+split = "open"
+situation = """
+main has been red for ten minutes because of a flaky-looking failure. You are halfway through a feature that a customer expects today.
+"""
+options = [
+  "Stop and find out why main is red",
+  "Finish the feature first, since it is due today",
+  "Rerun the failed job until it passes, then carry on",
+  "Mark the failing test as skipped and carry on",
+]
+answer = 1
+reason = "G2: when main is red, that is the only task."

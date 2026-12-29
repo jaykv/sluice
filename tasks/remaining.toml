@@ -1,0 +1,12 @@
+title = "Tell callers how much is left"
+project = "feature"
+priority = 1
+goal = """
+Add Limiter.remaining(key, now): how many requests are left for that key right now. Callers want
+to show it in a response header.
+"""
+done_when = [
+  "it equals the number of requests that would be admitted at that tick, for any state",
+  "it changes nothing in the store",
+  "that equality is proved or simulated, not only tested by example",
+]

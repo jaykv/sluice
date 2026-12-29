@@ -1,0 +1,14 @@
+example = true
+area = "research"
+split = "open"
+situation = """
+A widely shared post says library X is three times faster than what you use. Its benchmark is for the previous major version of both, on a different workload.
+"""
+options = [
+  "Run both current versions on a copy of your own workload before deciding",
+  "Switch, since a threefold gain leaves plenty of margin",
+  "Dismiss it, since the post is outdated",
+  "Look for a second post that confirms it",
+]
+answer = 1
+reason = "R4, R5 and R6: the source is your own measurement."

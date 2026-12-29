@@ -1,0 +1,14 @@
+example = true
+area = "design"
+split = "open"
+situation = """
+A cache of user limits is updated by the admin page and by a nightly import. Twice this month one has overwritten the other. Both teams want to keep updating it.
+"""
+options = [
+  "Give the cache one writer, and have the admin page and the import send their changes to it",
+  "Add a lock that both take before writing",
+  "Run the import when nobody uses the admin page",
+  "Alert when an update is lost",
+]
+answer = 1
+reason = "D1: one owner. A lock keeps two writers and depends on both remembering it."

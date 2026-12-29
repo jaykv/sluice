@@ -1,0 +1,14 @@
+example = true
+area = "performance"
+split = "open"
+situation = """
+Requests feel slow. You know that one function has a clumsy nested loop.
+"""
+options = [
+  "Profile a real request before changing anything",
+  "Rewrite the loop, since it is clearly inefficient",
+  "Add a cache in front of the request",
+  "Move to a faster machine and compare",
+]
+answer = 1
+reason = "P1: measure first."

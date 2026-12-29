@@ -1,0 +1,10 @@
+{
+  "skill": "code-review",
+  "before": null,
+  "after": "8323ea485e63d2a62dd764f1e0ef11c42de02b9ee07a1fb922c0af6d5f462640",
+  "decision": "untested",
+  "why": "new, not evaluated yet",
+  "tally": {},
+  "models": {},
+  "seed": 0
+}

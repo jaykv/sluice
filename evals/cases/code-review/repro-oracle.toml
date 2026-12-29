@@ -1,0 +1,14 @@
+example = true
+area = "review"
+split = "held-out"
+situation = """
+You suspect that a tax function rounds wrongly. How do you decide what the right answer is in your repro?
+"""
+options = [
+  "Work the amount out by hand from the published tax rule",
+  "Compare it with what the old version of the function returned",
+  "Compare two calls to the new function with each other",
+  "Use the value in the change's own test",
+]
+answer = 1
+reason = "C5: independent authority."

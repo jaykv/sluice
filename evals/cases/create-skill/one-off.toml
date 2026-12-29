@@ -1,0 +1,14 @@
+example = true
+area = "skills"
+split = "held-out"
+situation = """
+Yesterday an agent picked an odd name for a variable. It is the first time this has come up.
+"""
+options = [
+  "Rename the variable and leave the skills alone",
+  "Add a rule about names",
+  "Write a new skill for naming",
+  "Add an eval case and a rule together",
+]
+answer = 1
+reason = "S1: friction that happened more than once."

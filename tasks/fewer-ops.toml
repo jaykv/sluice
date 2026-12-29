@@ -1,0 +1,11 @@
+title = "Fewer operations per refused request"
+project = "performance"
+priority = 2
+goal = """
+A refused request does as much work as an admitted one, although it writes nothing. Lower the ops
+counter of the limiter benchmark by at least 5% without changing behaviour.
+"""
+done_when = [
+  "the ops counter falls by at least 5% and peak_bytes does not rise",
+  "the proofs in proofs/limiter.py hold unchanged",
+]

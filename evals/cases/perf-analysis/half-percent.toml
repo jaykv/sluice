@@ -1,0 +1,14 @@
+example = true
+area = "performance"
+split = "held-out"
+situation = """
+A clever rewrite is 0.5% faster in one run and 0.3% slower in the next. It took a day.
+"""
+options = [
+  "Drop it and keep the simpler code",
+  "Keep it, since the best run shows a gain",
+  "Run it until the average favours it",
+  "Keep it behind a flag",
+]
+answer = 1
+reason = "P7: inside the noise there is no gain."

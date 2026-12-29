@@ -1,0 +1,14 @@
+example = true
+area = "research"
+split = "held-out"
+situation = """
+You think a new storage design will work. The doubtful part is whether two writers can collide. The easy parts are the file format and the command line.
+"""
+options = [
+  "Write a throwaway test in which two writers try to collide",
+  "Build the file format first, since everything depends on it",
+  "Build a thin version of the whole thing",
+  "Write a design document that covers all three parts",
+]
+answer = 1
+reason = "R7: fail for the reason you fear most."

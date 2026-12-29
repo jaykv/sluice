@@ -1,0 +1,14 @@
+example = true
+area = "design"
+split = "held-out"
+situation = """
+The app exports reports as CSV. A customer has now asked for JSON as well. Nobody has asked for a third format.
+"""
+options = [
+  "Write a second plain export function next to the first",
+  "Build an exporter interface with a registry, then two exporters",
+  "Adopt a package that supports twenty formats",
+  "Make the CSV function configurable enough to emit JSON",
+]
+answer = 1
+reason = "D7: generalise at the third real use."

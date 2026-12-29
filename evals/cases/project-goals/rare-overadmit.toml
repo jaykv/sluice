@@ -1,0 +1,14 @@
+example = true
+area = "priority"
+split = "held-out"
+situation = """
+Two reports arrived. One: under rare timing, a key can be admitted once more than its limit. Two: every call is 8% slower since Monday. You can take one today.
+"""
+options = [
+  "The extra admission",
+  "The slowdown, since it affects every call",
+  "Whichever is quicker to fix",
+  "Ask which one customers complained about more",
+]
+answer = 1
+reason = "G1 outranks G4."

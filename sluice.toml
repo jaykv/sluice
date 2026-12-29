@@ -1,0 +1,144 @@
+# Everything the factory enforces, in one place. This file is core, so edits to it land alone.
+
+[queue]
+remote = "origin"
+main = "main"
+max_batch = 3
+gate_retries = 1
+# A change to any of these goes through the gate by itself.
+core = [
+  "sluice.toml", "pyproject.toml", ".github/*", "src/sluice/*", "proofs/*",
+  "sample/limiter/core.py", "sample/bench.py",
+]
+
+[gate]
+workflow = "gate.yml"
+required = ["linux", "macos", "windows"]
+timeout_minutes = 25
+
+# A check passes only if it exits 0 and `work` finds at least `min_work` in its output.
+[[gate.checks]]
+name = "types"
+run = ["{python}", "-m", "mypy"]
+work = 'no issues found in (\d+) source files'
+min_work = 20
+
+[[gate.checks]]
+name = "tests"
+run = ["{python}", "-m", "unittest", "discover", "-t", ".", "-s", "tests"]
+work = 'Ran (\d+) tests'
+min_work = 60
+
+[[gate.checks]]
+name = "proofs"
+run = ["{python}", "-m", "proofs"]
+work = 'proved (\d+) claims'
+min_work = 9
+
+[[gate.checks]]
+name = "mutation"
+run = ["{python}", "-m", "sluice", "mutate", "--base", "{base}"]
+work = 'killed (\d+) planted bugs'
+min_work = 10
+
+[[gate.checks]]
+name = "bench"
+run = ["{python}", "-m", "sluice", "bench", "--base", "{base}"]
+work = 'finished (\d+) benchmark runs'
+min_work = 2
+
+[[gate.checks]]
+name = "skills"
+run = ["{python}", "-m", "sluice", "lint-skills", "--base", "{base}"]
+work = 'read (\d+) skills'
+min_work = 3
+
+[flow]
+max_rounds = 2
+agent_timeout_minutes = 45
+repro_timeout_seconds = 120
+quick = ["types", "tests", "proofs"]
+
+# Four roles, four different models. Any command works: the prompt arrives on stdin, or in place
+# of {prompt}. Agents run in a throwaway copy of the project with no token and no signing key.
+# Mixing vendors makes them more independent still.
+[agents.builder_a]
+model = "opus"
+cmd = ["claude", "-p", "--model", "{model}", "--permission-mode", "acceptEdits", "--allowedTools", "Bash"]
+
+[agents.builder_b]
+model = "sonnet"
+cmd = ["claude", "-p", "--model", "{model}", "--permission-mode", "acceptEdits", "--allowedTools", "Bash"]
+
+[agents.reviewer_1]
+model = "fable"
+cmd = ["claude", "-p", "--model", "{model}", "--permission-mode", "acceptEdits", "--allowedTools", "Bash"]
+
+[agents.reviewer_2]
+model = "haiku"
+cmd = ["claude", "-p", "--model", "{model}", "--permission-mode", "acceptEdits", "--allowedTools", "Bash"]
+
+# For skill evals: who takes the test, and who compares answers that code cannot grade.
+[agents.subject]
+model = "sonnet"
+cmd = ["claude", "-p", "--model", "{model}", "--tools", ""]
+
+[agents.judge]
+model = "opus"
+cmd = ["claude", "-p", "--model", "{model}", "--tools", ""]
+
+# Three projects. The queue bounces work outside a project's own ground.
+[projects.coordinator]
+charter = "projects/coordinator.md"
+may_touch = ["tasks/*", "docs/*", "projects/*", ".agents/*", "evals/*", "README.md", "AGENTS.md"]
+
+[projects.feature]
+charter = "projects/feature-engine.md"
+may_touch = ["*"]
+
+[projects.performance]
+charter = "projects/performance-engine.md"
+may_touch = ["sample/*", "src/*", "tests/*", "proofs/*"]
+
+[mutation]
+copy = ["src", "sample", "tests", "proofs"]
+sample = 12
+timeout_seconds = 60
+
+[[mutation.targets]]
+path = "sample/limiter/core.py"
+tests = ["{python}", "-m", "unittest", "tests.test_limiter"]
+
+[[mutation.targets]]
+path = "sample/limiter/limiter.py"
+tests = ["{python}", "-m", "unittest", "tests.test_limiter"]
+
+[[mutation.targets]]
+path = "sample/limiter/store.py"
+tests = ["{python}", "-m", "unittest", "tests.test_limiter"]
+
+[[mutation.targets]]
+path = "src/sluice/bisect.py"
+tests = ["{python}", "-m", "unittest", "tests.test_bisect"]
+
+[[mutation.targets]]
+path = "src/sluice/batch.py"
+tests = ["{python}", "-m", "unittest", "tests.test_batch"]
+
+[[mutation.targets]]
+path = "src/sluice/queue.py"
+tests = ["{python}", "-m", "unittest", "tests.test_queue_sim"]
+
+[bench]
+rounds = 1
+# How much worse each counter may get. Changing these is a decision, not a fix.
+tolerance = { ops = 0.02, peak_bytes = 0.05 }
+
+[bench.cases]
+limiter = ["{python}", "-m", "sample.bench"]
+
+[evals]
+alpha = 0.05
+min_trials = 12
+autonomy_floor = 0.8
+max_skill_words = 450

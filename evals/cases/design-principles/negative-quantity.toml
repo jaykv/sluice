@@ -1,0 +1,14 @@
+example = true
+area = "design"
+split = "held-out"
+situation = """
+Orders sometimes arrive with a negative quantity because callers mix up two integer arguments. You own the function and its forty call sites.
+"""
+options = [
+  "Give quantity and price their own types, so that swapping them does not compile",
+  "Add a test for negative quantities",
+  "Explain the argument order in the function's documentation",
+  "Log a warning when a quantity is negative",
+]
+answer = 1
+reason = "D5: impossible, then detectable, then documented."

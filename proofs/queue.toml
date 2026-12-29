@@ -1,0 +1,15 @@
+# Why the bisect ends, and ends in O(log N) steps.
+
+source = ["internal/queue/bisect.go"]
+vars = ["low", "high"]
+given = ["0 <= low", "high-low > 1"]
+
+[[claim]]
+name = "the probe is strictly inside the range"
+let = ["middle := Probe(low, high)"]
+show = "low < middle && middle < high"
+
+[[claim]]
+name = "either answer leaves at most half the range, rounded up"
+let = ["middle := Probe(low, high)"]
+show = "2*(middle-low) <= high-low+1 && 2*(high-middle) <= high-low+1"

@@ -1,0 +1,58 @@
+# What the limiter promises. `sluice prove` checks each claim for every input at once.
+
+source = ["sample/limiter/core.go"]
+vars = ["tat", "other", "now", "interval", "limit"]
+# Clocks and limits up to 2^61 ticks: at a nanosecond a tick, 73 years.
+given = [
+  "0 <= tat && tat <= 2305843009213693952",
+  "0 <= now && now <= 2305843009213693952",
+  "1 <= interval && interval <= limit && limit <= 2305843009213693952",
+]
+
+[[claim]]
+name = "a refused request costs nothing"
+let = ["allowed, after := Decide(tat, now, interval, limit)"]
+show = "implies(!allowed, after == tat)"
+
+[[claim]]
+name = "an admitted request costs at least one interval"
+let = ["allowed, after := Decide(tat, now, interval, limit)"]
+show = "implies(allowed, after >= tat+interval && after >= now+interval)"
+
+[[claim]]
+name = "no key can borrow past its burst"
+let = ["allowed, after := Decide(tat, now, interval, limit)"]
+show = "implies(allowed, after <= now+limit)"
+
+[[claim]]
+name = "after waiting RetryAfter the request is admitted"
+let = [
+  "wait := RetryAfter(tat, now, interval, limit)",
+  "allowed, _ := Decide(tat, now+wait, interval, limit)",
+]
+show = "allowed"
+
+[[claim]]
+name = "one tick less is too soon"
+let = [
+  "wait := RetryAfter(tat, now, interval, limit)",
+  "allowed, _ := Decide(tat, now+wait-1, interval, limit)",
+]
+show = "implies(wait > 0, !allowed)"
+
+[[claim]]
+name = "RetryAfter is 0 exactly when the request is admitted"
+let = [
+  "wait := RetryAfter(tat, now, interval, limit)",
+  "allowed, _ := Decide(tat, now, interval, limit)",
+]
+show = "(wait == 0) == allowed"
+
+[[claim]]
+name = "forgetting a full bucket changes no decision"
+given = ["tat <= now", "0 <= other && other <= now"]
+let = [
+  "a1, t1 := Decide(tat, now, interval, limit)",
+  "a2, t2 := Decide(other, now, interval, limit)",
+]
+show = "a1 == a2 && t1 == t2"

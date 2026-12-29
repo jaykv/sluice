@@ -1,0 +1,11 @@
+source = ["limiter.go"]
+vars = ["tat", "now", "interval", "limit"]
+given = [
+  "0 <= tat && tat <= 1000000000000",
+  "0 <= now && now <= 1000000000000",
+  "1 <= interval && interval <= limit && limit <= 1000000000000",
+]
+
+[[claim]]
+name = "no key can borrow past its burst"
+show = "implies(Admit(tat, now, interval, limit), Next(tat, now, interval) <= now+limit)"

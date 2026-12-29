@@ -1,0 +1,58 @@
+[queue]
+remote = "origin"
+main = "main"
+max_batch = 3
+gate_retries = 1
+core = ["sluice.toml"]
+
+[gate]
+workflow = "gate.yml"
+required = ["linux"]
+timeout_minutes = 5
+
+[[gate.checks]]
+name = "examples"
+run = ["{sluice}", "examples", "limiter.go", "examples.txt"]
+work = 'checked (\d+) examples'
+min_work = 5
+
+[[gate.checks]]
+name = "proofs"
+run = ["{sluice}", "prove"]
+work = 'proved (\d+) claims'
+min_work = 1
+
+[prove]
+files = ["claims.toml"]
+
+[flow]
+max_rounds = 2
+agent_timeout_minutes = 1
+repro_timeout_seconds = 30
+quick = ["examples", "proofs"]
+
+[agents.builder_a]
+model = "first"
+cmd = ["{sluice}", "demo-agent", "{model}"]
+
+[agents.builder_b]
+model = "second"
+cmd = ["{sluice}", "demo-agent", "{model}"]
+
+[agents.reviewer_1]
+model = "third"
+cmd = ["{sluice}", "demo-agent", "{model}"]
+
+[agents.reviewer_2]
+model = "fourth"
+cmd = ["{sluice}", "demo-agent", "{model}"]
+
+[projects.feature]
+charter = "none"
+may_touch = ["*"]
+
+[evals]
+alpha = 0.05
+min_trials = 12
+autonomy_floor = 0.8
+max_skill_words = 450

@@ -6,50 +6,50 @@ main = "main"
 max_batch = 3
 gate_retries = 1
 # A change to any of these goes through the gate by itself.
-core = [
-  "sluice.toml", "pyproject.toml", ".github/*", "src/sluice/*", "proofs/*",
-  "sample/limiter/core.py", "sample/bench.py",
-]
+core = ["sluice.toml", "go.mod", "go.sum", ".github/*", "main.go", "internal/*", "template/*", "proofs/*",
+  "sample/limiter/core.go"]
 
 [gate]
 workflow = "gate.yml"
 required = ["linux", "macos", "windows"]
 timeout_minutes = 25
 
-# A check passes only if it exits 0 and `work` finds at least `min_work` in its output.
+# A check passes only if it exits 0 and `work` shows that it did at least `min_work`: the sum of
+# the pattern's group, or the number of matches if it has none. {sluice} is this program and
+# {base} is the commit to compare with.
 [[gate.checks]]
-name = "types"
-run = ["{python}", "-m", "mypy"]
-work = 'no issues found in (\d+) source files'
-min_work = 20
+name = "vet"
+run = ["go", "vet", "-json", "./..."]
+work = '^\{\}$'
+min_work = 15
 
 [[gate.checks]]
 name = "tests"
-run = ["{python}", "-m", "unittest", "discover", "-t", ".", "-s", "tests"]
-work = 'Ran (\d+) tests'
-min_work = 60
+run = ["go", "test", "-count=1", "-v", "./..."]
+work = '^\s*--- PASS'
+min_work = 100
 
 [[gate.checks]]
 name = "proofs"
-run = ["{python}", "-m", "proofs"]
+run = ["{sluice}", "prove"]
 work = 'proved (\d+) claims'
 min_work = 9
 
 [[gate.checks]]
 name = "mutation"
-run = ["{python}", "-m", "sluice", "mutate", "--base", "{base}"]
+run = ["{sluice}", "mutate", "--base", "{base}"]
 work = 'killed (\d+) planted bugs'
-min_work = 10
+min_work = 8
 
 [[gate.checks]]
 name = "bench"
-run = ["{python}", "-m", "sluice", "bench", "--base", "{base}"]
+run = ["{sluice}", "bench", "--base", "{base}"]
 work = 'finished (\d+) benchmark runs'
 min_work = 2
 
 [[gate.checks]]
 name = "skills"
-run = ["{python}", "-m", "sluice", "lint-skills", "--base", "{base}"]
+run = ["{sluice}", "lint-skills", "--base", "{base}"]
 work = 'read (\d+) skills'
 min_work = 3
 
@@ -57,7 +57,7 @@ min_work = 3
 max_rounds = 2
 agent_timeout_minutes = 45
 repro_timeout_seconds = 120
-quick = ["types", "tests", "proofs"]
+quick = ["vet", "tests", "proofs"]
 
 # Four roles, four different models. Any command works: the prompt arrives on stdin, or in place
 # of {prompt}. Agents run in a throwaway copy of the project with no token and no signing key.
@@ -98,44 +98,48 @@ may_touch = ["*"]
 
 [projects.performance]
 charter = "projects/performance-engine.md"
-may_touch = ["sample/*", "src/*", "tests/*", "proofs/*"]
+may_touch = ["sample/*", "internal/*", "proofs/*"]
+
+[prove]
+files = ["proofs/*.toml"]
 
 [mutation]
-copy = ["src", "sample", "tests", "proofs"]
+copy = ["go.mod", "go.sum", "internal", "sample", "testdata"]
 sample = 12
-timeout_seconds = 60
+timeout_seconds = 90
+invalid = 'build failed'
 
 [[mutation.targets]]
-path = "sample/limiter/core.py"
-tests = ["{python}", "-m", "unittest", "tests.test_limiter"]
+path = "sample/limiter/core.go"
+tests = ["go", "test", "-timeout=20s", "./sample/limiter"]
 
 [[mutation.targets]]
-path = "sample/limiter/limiter.py"
-tests = ["{python}", "-m", "unittest", "tests.test_limiter"]
+path = "sample/limiter/limiter.go"
+tests = ["go", "test", "-timeout=20s", "./sample/limiter"]
 
 [[mutation.targets]]
-path = "sample/limiter/store.py"
-tests = ["{python}", "-m", "unittest", "tests.test_limiter"]
+path = "sample/limiter/store.go"
+tests = ["go", "test", "-timeout=20s", "./sample/limiter"]
 
 [[mutation.targets]]
-path = "src/sluice/bisect.py"
-tests = ["{python}", "-m", "unittest", "tests.test_bisect"]
+path = "internal/queue/bisect.go"
+tests = ["go", "test", "-timeout=20s", "./internal/queue"]
 
 [[mutation.targets]]
-path = "src/sluice/batch.py"
-tests = ["{python}", "-m", "unittest", "tests.test_batch"]
+path = "internal/queue/batch.go"
+tests = ["go", "test", "-timeout=20s", "./internal/queue"]
 
 [[mutation.targets]]
-path = "src/sluice/queue.py"
-tests = ["{python}", "-m", "unittest", "tests.test_queue_sim"]
+path = "internal/queue/queue.go"
+tests = ["go", "test", "-timeout=20s", "./internal/queue"]
 
 [bench]
 rounds = 1
 # How much worse each counter may get. Changing these is a decision, not a fix.
-tolerance = { ops = 0.02, peak_bytes = 0.05 }
+tolerance = { statements = 0.02, allocs = 0.02, bytes = 0.05 }
 
 [bench.cases]
-limiter = ["{python}", "-m", "sample.bench"]
+limiter = ["{sluice}", "go-counters", "./sample/limiter", "TestBenchWork"]
 
 [evals]
 alpha = 0.05

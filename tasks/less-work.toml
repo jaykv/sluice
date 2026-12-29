@@ -1,0 +1,11 @@
+title = "Less work per refused request"
+project = "performance"
+priority = 2
+goal = """
+A refused request does nearly as much work as an admitted one, although it writes nothing. Lower the
+statements counter of the limiter benchmark by at least 5% without changing behaviour.
+"""
+done_when = [
+  "the statements counter falls by at least 5%, and allocs and bytes do not rise",
+  "the claims in proofs/limiter.toml hold unchanged",
+]

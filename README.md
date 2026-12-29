@@ -24,14 +24,26 @@ There are no pull requests. A change lands because it survived, not because some
 - **Judgment lives in three short skills,** and they grow with you. Each edit has to win a blinded A/B test, and
   agents earn the right to decide alone by agreeing with decisions you already made.
 
-## See it run
+## Install
 
-You need Python 3.11 or later and git 2.40 or later.
+It is one file with nothing to install beside it but git. Each [release](https://github.com/jaykv/sluice/releases) has
+one for Linux, macOS and Windows. While this repository is private, download it signed in:
 
 ```sh
-pip install -e ".[gate]"
-python -m demo          # the whole factory in seconds, with scripted agents and no network
-python -m sluice check  # the full gate, on this machine
+gh release download --repo jaykv/sluice --pattern 'sluice-macos-arm64' --output sluice
+chmod +x sluice && sudo mv sluice /usr/local/bin/
+```
+
+The others are `sluice-linux-amd64`, `sluice-linux-arm64`, `sluice-macos-amd64`, `sluice-windows-amd64.exe` and
+`sluice-windows-arm64.exe`. If a browser downloaded the macOS one, it is blocked until you run
+`xattr -d com.apple.quarantine sluice`, because it is not signed with an Apple certificate.
+
+## See it run
+
+```sh
+sluice demo    # the whole factory in seconds, with scripted agents and no network
+sluice init    # set up the repository you are in
+sluice help    # everything else
 ```
 
 In the demo, one builder ships a bug that its own tests miss, and a reviewer proves it. Two changes that each
@@ -51,10 +63,10 @@ pass alone break each other in the queue, and the later one is sent back.
    ```
 4. **Land it.** Run one queue, and only one:
    ```sh
-   sluice queue --watch 30
+   sluice queue --watch 30s
    ```
-   It needs `gh` signed in and a git login that may delete branches, and it starts the gate on
-   GitHub Actions. `--gate local` uses only this machine. To run
+   It needs a GitHub token in `GH_TOKEN` or a signed-in `gh`, and a git login that may delete branches. It starts
+   the gate on GitHub Actions. `--gate local` uses only this machine. To run
    the queue on GitHub itself, set the secret `SLUICE_ATTEST_KEY` to the same key and the repository variable
    `SLUICE_QUEUE` to `actions`.
 5. **Close the side door.** In Settings, Rules, add a ruleset for `main` that restricts updates and allows only
@@ -97,13 +109,16 @@ All six start out marked `untested`, because nobody has run their evals with rea
 | Path | |
 | --- | --- |
 | `sluice.toml` | Every limit, check, agent and project |
-| `src/sluice/` | The factory |
+| `internal/`, `main.go` | The factory |
 | `sample/` | A rate limiter for the factory to work on. Replace it with your project. |
-| `proofs/`, `tests/` | What holds it all to its word |
+| `proofs/` | What the limiter and the queue promise, proved by `sluice prove` |
 | `evals/` | Decisions to test skills on, and the receipts |
-| `demo/` | The scripted run |
+| `template/` | What `sluice init` writes, along with the skills and briefs |
 
-[How it works, and why](docs/how-it-works.md) covers the design, its limits and moving it to another language.
+To build it yourself: `go build .`, then `./sluice check` for the full gate. A new version goes out through the
+`release` workflow, which runs each binary on its own system before it publishes any.
+
+[How it works, and why](docs/how-it-works.md) covers the design, its limits and other languages.
 
 ## What has been tried
 

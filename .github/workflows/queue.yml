@@ -1,5 +1,5 @@
 # Runs the merge queue on GitHub, if the repository variable SLUICE_QUEUE is `actions`. Leave it
-# unset to run `sluice queue --watch 30` on a machine of yours instead. Never do both.
+# unset to run `sluice queue --watch 30s` on a machine of yours instead. Never do both.
 #
 # Needs the secret SLUICE_ATTEST_KEY. The built-in token cannot push changes to workflows, so
 # those bounce unless you add a secret SLUICE_TOKEN that can (contents, actions and workflows).
@@ -32,11 +32,12 @@ jobs:
           ref: main # the queue's own code comes from main, never from a submission
           fetch-depth: 0
           token: ${{ secrets.SLUICE_TOKEN || github.token }}
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-go@v7
         with:
-          python-version: "3.13"
-      - run: python -m pip install --quiet -e .
+          go-version-file: go.mod
+      - run: go build -o "$RUNNER_TEMP/bin/" . && echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+        shell: bash
       - name: Land what is waiting
         run: |
-          if [ "$STRONG" = true ]; then python -m sluice queue
-          else python -m sluice queue --no-workflows; fi
+          if [ "$STRONG" = true ]; then sluice queue
+          else sluice queue --no-workflows; fi

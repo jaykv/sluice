@@ -1,0 +1,53 @@
+# Runs the merge queue on GitHub, if the repository variable SLUICE_QUEUE is `actions`. Leave it
+# unset to run `sluice queue --watch 30s` on a machine of yours instead. Never do both.
+#
+# Needs the secret SLUICE_ATTEST_KEY. The built-in token cannot push changes to workflows, so
+# those bounce unless you add a secret SLUICE_TOKEN that can (contents, actions and workflows).
+name: queue
+on:
+  push:
+    branches: ["submit/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: sluice-queue
+  cancel-in-progress: false
+
+jobs:
+  queue:
+    if: vars.SLUICE_QUEUE == 'actions'
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      SLUICE_ATTEST_KEY: ${{ secrets.SLUICE_ATTEST_KEY }}
+      GH_TOKEN: ${{ secrets.SLUICE_TOKEN || github.token }}
+      STRONG: ${{ secrets.SLUICE_TOKEN != '' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main # the queue's own code comes from main, never from a submission
+          fetch-depth: 0
+          token: ${{ secrets.SLUICE_TOKEN || github.token }}
+      - name: Install sluice
+        shell: bash
+        env:
+          # A token that can read the sluice repository, while that is private.
+          GH_TOKEN: ${{ secrets.SLUICE_DOWNLOAD_TOKEN || github.token }}
+          SLUICE_VERSION: SLUICE_VERSION_HERE
+        run: |
+          system=$(echo "$RUNNER_OS" | tr '[:upper:]' '[:lower:]')
+          file="sluice-$system-$([ "$RUNNER_ARCH" = ARM64 ] && echo arm64 || echo amd64)"
+          [ "$system" = windows ] && file="$file.exe"
+          mkdir -p "$RUNNER_TEMP/bin" && cd "$RUNNER_TEMP/bin"
+          gh release download "$SLUICE_VERSION" --repo jaykv/sluice --pattern "$file" --pattern SHA256SUMS
+          grep " $file\$" SHA256SUMS | shasum -a 256 -c
+          chmod +x "$file" && mv "$file" "sluice${file#"${file%.exe}"}"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Land what is waiting
+        run: |
+          if [ "$STRONG" = true ]; then sluice queue
+          else sluice queue --no-workflows; fi

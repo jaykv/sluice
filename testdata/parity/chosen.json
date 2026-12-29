@@ -1,0 +1,18 @@
+[
+{"text": "ANSWER: 2", "order": [0, 1, 2], "chosen": 2},
+{"text": "ANSWER: 2", "order": [2, 0, 1], "chosen": 1},
+{"text": "ANSWER: 1\nANSWER: 3", "order": [0, 1, 2], "chosen": 3},
+{"text": "ANSWER: 1\nANSWER: 3", "order": [2, 0, 1], "chosen": 2},
+{"text": "answer: 1", "order": [0, 1, 2], "chosen": null},
+{"text": "answer: 1", "order": [2, 0, 1], "chosen": null},
+{"text": "ANSWER: **2**", "order": [0, 1, 2], "chosen": 2},
+{"text": "ANSWER: **2**", "order": [2, 0, 1], "chosen": 1},
+{"text": "ANSWER:9", "order": [0, 1, 2], "chosen": null},
+{"text": "ANSWER:9", "order": [2, 0, 1], "chosen": null},
+{"text": "ANSWER: 0", "order": [0, 1, 2], "chosen": null},
+{"text": "ANSWER: 0", "order": [2, 0, 1], "chosen": null},
+{"text": "nothing", "order": [0, 1, 2], "chosen": null},
+{"text": "nothing", "order": [2, 0, 1], "chosen": null},
+{"text": "ANSWER: 1 or 2", "order": [0, 1, 2], "chosen": 1},
+{"text": "ANSWER: 1 or 2", "order": [2, 0, 1], "chosen": 3}
+]

@@ -1,0 +1,9 @@
+# One example to a line. `sluice examples` checks them all.
+
+Admit(0, 0, 10, 30)
+Admit(20, 0, 10, 30)
+!Admit(21, 0, 10, 30)
+Admit(5, 100, 10, 30)
+
+Next(0, 0, 10) == 10
+Next(5, 100, 10) == 110

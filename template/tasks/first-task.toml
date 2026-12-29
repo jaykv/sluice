@@ -1,0 +1,11 @@
+title = "Say what the project is for"
+project = "coordinator"
+priority = 1
+goal = """
+Replace the opening paragraph and the goals in .agents/skills/project-goals/SKILL.md with this
+project's own, and give each goal a bar that can be measured this week.
+"""
+done_when = [
+  "every goal has a bar with a number or a yes or no",
+  "nothing in the file still speaks of a rate limiter",
+]

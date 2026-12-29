@@ -1,0 +1,41 @@
+# Every week, what the gate cannot see one commit at a time. On a push to main, only whether the
+# push came through the queue.
+name: audit
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Install sluice
+        shell: bash
+        env:
+          # A token that can read the sluice repository, while that is private.
+          GH_TOKEN: ${{ secrets.SLUICE_DOWNLOAD_TOKEN || github.token }}
+          SLUICE_VERSION: SLUICE_VERSION_HERE
+        run: |
+          system=$(echo "$RUNNER_OS" | tr '[:upper:]' '[:lower:]')
+          file="sluice-$system-$([ "$RUNNER_ARCH" = ARM64 ] && echo arm64 || echo amd64)"
+          [ "$system" = windows ] && file="$file.exe"
+          mkdir -p "$RUNNER_TEMP/bin" && cd "$RUNNER_TEMP/bin"
+          gh release download "$SLUICE_VERSION" --repo jaykv/sluice --pattern "$file" --pattern SHA256SUMS
+          grep " $file\$" SHA256SUMS | shasum -a 256 -c
+          chmod +x "$file" && mv "$file" "sluice${file#"${file%.exe}"}"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - if: github.event_name == 'push'
+        run: sluice audit --quick
+      - if: github.event_name != 'push'
+        shell: bash
+        run: sluice audit | tee "$GITHUB_STEP_SUMMARY"

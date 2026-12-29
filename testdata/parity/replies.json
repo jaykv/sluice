@@ -1,0 +1,18 @@
+[
+{"text": "a {\"x\": 1} b {\"y\": {\"z\": [1, \"}\"]}} c", "last": {"y": {"z": [1, "}"]}}, "review": null},
+{"text": "{", "last": null, "review": null},
+{"text": "no", "last": null, "review": null},
+{"text": "{\"a\": {\"b\": 1}", "last": {"b": 1}, "review": null},
+{"text": "{\"a\": \"{\"} tail {\"b\": 2", "last": {"a": "{"}, "review": null},
+{"text": "[{\"a\":1}]", "last": {"a": 1}, "review": null},
+{"text": "{\"findings\": {\"X\": [], \"Y\": []}, \"prefer\": \"X\"}", "last": {"findings": {"X": [], "Y": []}, "prefer": "X"}, "review": {"prefer": "X", "findings": {"X": [], "Y": []}}},
+{"text": "{\"findings\": {\"X\": [{\"title\":\"t\",\"files\":{\"r.x\":\"code\"},\"run\":[\"go\",\"run\",\"r.x\"]}], \"Y\": []}, \"prefer\": \"Q\"} thanks", "last": {"findings": {"X": [{"title": "t", "files": {"r.x": "code"}, "run": ["go", "run", "r.x"]}], "Y": []}, "prefer": "Q"}, "review": {"prefer": null, "findings": {"X": [["t", {"r.x": "code"}, ["go", "run", "r.x"]]], "Y": []}}},
+{"text": "{\"findings\": {\"X\": []}, \"prefer\": \"X\"}", "last": {"findings": {"X": []}, "prefer": "X"}, "review": null},
+{"text": "{\"findings\": {\"X\": [{}], \"Y\": []}, \"prefer\": \"X\"}", "last": {"findings": {"X": [{}], "Y": []}, "prefer": "X"}, "review": null},
+{"text": "{\"findings\": {\"X\": [], \"Y\": []}}", "last": {"findings": {"X": [], "Y": []}}, "review": null},
+{"text": "{\"findings\": [], \"prefer\": \"X\"}", "last": {"findings": [], "prefer": "X"}, "review": null},
+{"text": "{\"findings\": {\"X\": [], \"Y\": []}, \"prefer\": null}", "last": {"findings": {"X": [], "Y": []}, "prefer": null}, "review": {"prefer": null, "findings": {"X": [], "Y": []}}},
+{"text": "{\"findings\": {\"X\": [{\"title\":\"no run\"}], \"Y\": []}, \"prefer\": \"Y\"}", "last": {"findings": {"X": [{"title": "no run"}], "Y": []}, "prefer": "Y"}, "review": {"prefer": "Y", "findings": {"X": [["no run", {}, []]], "Y": []}}},
+{"text": "{\"a\":1}{\"b\":2}", "last": {"b": 2}, "review": null},
+{"text": "{\"better\": 2} {oops}", "last": {"better": 2}, "review": null}
+]

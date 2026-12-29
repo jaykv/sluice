@@ -2,7 +2,7 @@
 
 ## Blinded build and review
 
-`sluice run` (`src/sluice/flow.py`) takes one task file.
+`sluice run` (`internal/flow`) takes one task file.
 
 1. Two builders each get a copy of main with no history and no remote. Neither is told about the other.
 2. The quick checks run first. A candidate that fails them is not worth a reviewer's time.
@@ -28,7 +28,7 @@ that. Agents and their repros also run as you, on your machine. Use a container 
 
 ## The merge queue
 
-`src/sluice/queue.py` is the only thing that writes to main.
+`internal/queue` is the only thing that writes to main.
 
 - **Batches of up to 3.** Waiting changes are replayed one on top of the other. The last commit of that
   chain is gated, and if it is green, main moves to that very commit. No commit is made after the test,
@@ -52,24 +52,41 @@ that, the audit still reports any push that went around the queue, after the fac
 
 | Bug | Caught by | Where |
 | --- | --- | --- |
-| Edge cases in arithmetic | Proofs over every integer, read from the shipped source | `src/sluice/prove.py`, `proofs/` |
-| Tests that check nothing | Planted bugs that must be noticed | `src/sluice/mutate.py` |
-| Races | Seeded simulation that replays exactly | `src/sluice/sim.py` |
-| Slow creep in speed and memory | Counters, interleaved base, change, change, base | `src/sluice/bench.py` |
-| Checks that silently did nothing | A minimum amount of work per check | `src/sluice/checks.py` |
+| Edge cases in arithmetic | Proofs over every int, read from the shipped source | `internal/prove`, `proofs/` |
+| Tests that check nothing | Planted bugs that must be noticed | `internal/mutate` |
+| Races | Seeded simulation that replays exactly | `internal/sim` |
+| Slow creep in speed and memory | Counters, interleaved base, change, change, base | `internal/bench` |
+| Checks that silently did nothing | A minimum amount of work per check | `internal/gate` |
 
 These are held to their own standard. The queue's code is itself run in the simulator, with crashes, a
 gate that goes quiet and somebody pushing to main by hand. A proof whose assumptions can never hold is
 rejected. The search step of the bisect is proved, and the tests of the queue, the batching and the bisect
 have to kill planted bugs.
 
-An example of why more than one kind is needed: `Limiter.sweep` was first written without its `slack`
+An example of why more than one kind is needed: `Limiter.Sweep` was first written without its `slack`
 argument. Its proof held, since the proof is about one moment in time. The simulator then found a schedule
-in which a slow caller with an old clock got a burst twice. That seed is still a test.
+in which a slow caller with an old clock got a burst twice. There is still a test that looks for it.
 
-**Limits.** The proofs cover pure integer functions: no loops, no strings. The benchmark counts Python
-bytecode, which is exact but blind to time spent in C. For a compiled project, print the instructions
-retired from `perf stat` as your counter. The mutation tester understands Python only.
+### The prover
+
+`sluice prove` needs no outside prover and no compiler. It reads the Go source, follows every path through
+the function and turns each claim into a question about whole numbers: is there any input that breaks it? It
+eliminates one variable at a time until nothing is left to break. It also proves that no step of the
+arithmetic overflows an int64 on the way.
+
+It gives one of three answers. Proved, false with the input that shows it, or undecided, which counts as a
+failure. Its tests compare it with trying every point in thousands of small cases. While it was written it was
+also compared with Z3 on 6,000 random problems: it was never wrong, and undecided on 2% of them.
+
+**Limits.** Proofs cover pure Go functions of ints and bools: no loops, no strings, and multiplication and
+division only by a constant. Planting bugs works on Go code only. For another language, use its own tools as
+checks.
+
+### The benchmark
+
+`sluice go-counters` runs one Go test and counts every statement it executes, through Go's coverage tool.
+The count is the same on every run and every system. It does not see time spent inside a statement, so the
+test can log more counters, like allocations and bytes.
 
 ## Skills
 
@@ -81,11 +98,30 @@ A receipt is a file, so somebody could write one by hand. It is a guard against 
 
 ## Using it on your own project
 
-The factory only cares about commands and what they print. For a project in another language:
+Run `sluice init` in the project. It writes `sluice.toml`, the skills with their cases, the three briefs and
+the GitHub workflows, and never replaces a file that is there. Then:
 
-1. Copy `src/sluice`, `pyproject.toml`, `sluice.toml`, `.agents/`, `evals/`, `projects/` and `.github/`.
-2. Replace the checks in `sluice.toml` with your own. Each needs a `work` pattern that finds a number in
-   its output, like `(\d+) passed`, and a minimum.
-3. For mutation, use a tool for your language as a check: Stryker, cargo-mutants, PIT.
-4. For benchmarks, any command that prints a line of JSON counters works.
-5. List what must land alone as `core`, and set `may_touch` for each project.
+1. Put your test command in `sluice.toml`. Each check needs a `work` pattern that finds a number in its output,
+   like `(\d+) passed`, or that matches once per piece of work, like `^ok`. Until then the gate stays red.
+2. For mutation in another language, use its own tool as a check: Stryker, cargo-mutants, PIT. For Go, copy the
+   `[mutation]` section of this repository.
+3. For benchmarks, any command that prints a line of JSON counters works. Copy the `[bench]` section.
+4. List what must land alone as `core`, and set `may_touch` for each project.
+5. The workflows download sluice from this repository's releases. While it is private, give your project a secret
+   `SLUICE_DOWNLOAD_TOKEN` that can read it.
+
+## What it needs at run time
+
+| For | It needs |
+| --- | --- |
+| Everything | git 2.40 or later |
+| `demo`, `init`, `prove`, `examples`, `tasks`, `autonomy`, `lint-skills` | Nothing more |
+| `run`, `eval`, `autonomy --measure` | The agent commands named in `sluice.toml` |
+| `check`, `mutate`, `bench` | Whatever your project's own tests need. For this repository that is Go. |
+| `queue` with the GitHub gate | A token in `GH_TOKEN`, or a signed-in `gh` |
+
+## Where it came from
+
+The first version was in Python. Before that was removed, it ran on thousands of random inputs and its answers
+were written to `testdata/parity/`: whole queue runs with crashes in the gate, batches, searches, eval decisions,
+replies, receipts and the limiter. The tests hold the Go version to them.

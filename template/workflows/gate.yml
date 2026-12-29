@@ -1,0 +1,57 @@
+# The gate. The queue starts it on candidate/<sha>, so every job runs on the exact commit that
+# would become main. Nothing else triggers it: a result for another commit is worth nothing.
+name: gate
+run-name: gate ${{ inputs.sha }}
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: The commit to gate. Must be the tip of the branch this runs on.
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    name: gate (${{ matrix.system }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: linux, runner: ubuntu-latest }
+          - { system: macos, runner: macos-latest }
+          - { system: windows, runner: windows-latest }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    env:
+      SHA: ${{ inputs.sha }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Refuse any other commit
+        run: test "$SHA" = "$GITHUB_SHA"
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install sluice
+        shell: bash
+        env:
+          # A token that can read the sluice repository, while that is private.
+          GH_TOKEN: ${{ secrets.SLUICE_DOWNLOAD_TOKEN || github.token }}
+          SLUICE_VERSION: SLUICE_VERSION_HERE
+        run: |
+          system=$(echo "$RUNNER_OS" | tr '[:upper:]' '[:lower:]')
+          file="sluice-$system-$([ "$RUNNER_ARCH" = ARM64 ] && echo arm64 || echo amd64)"
+          [ "$system" = windows ] && file="$file.exe"
+          mkdir -p "$RUNNER_TEMP/bin" && cd "$RUNNER_TEMP/bin"
+          gh release download "$SLUICE_VERSION" --repo jaykv/sluice --pattern "$file" --pattern SHA256SUMS
+          grep " $file\$" SHA256SUMS | shasum -a 256 -c
+          chmod +x "$file" && mv "$file" "sluice${file#"${file%.exe}"}"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      # Set up your own language here, if the runner does not have it.
+      - run: sluice check --sha "$GITHUB_SHA"

@@ -53,15 +53,17 @@ pass alone break each other in the queue, and the later one is sent back.
    ```sh
    sluice queue --watch 30
    ```
-   It needs `gh` signed in, to start the gate on GitHub Actions. `--gate local` uses only this machine. To run
+   It needs `gh` signed in and a git login that may delete branches, and it starts the gate on
+   GitHub Actions. `--gate local` uses only this machine. To run
    the queue on GitHub itself, set the secret `SLUICE_ATTEST_KEY` to the same key and the repository variable
    `SLUICE_QUEUE` to `actions`.
 5. **Close the side door.** In Settings, Rules, add a ruleset for `main` that restricts updates and allows only
-   the queue's identity to bypass it. Private repositories need a paid GitHub plan for that. Until then the
+   the queue's identity to bypass it. A private repository needs GitHub Pro or higher for that. Until then the
    audit reports pushes that went around the queue.
 
-Each landing uses Actions minutes on three systems. In a private repository GitHub counts a macOS minute as
-ten and a Windows minute as two, so one gate run costs far more than it looks. Public repositories run free.
+Each gate run costs money in a private repository. The first one here took a minute each on Linux and macOS and
+two on Windows, about $0.10 at GitHub's listed rates, most of it macOS. A free account includes $12 a month.
+Public repositories run free.
 
 ## The three projects
 
@@ -102,6 +104,13 @@ All six start out marked `untested`, because nobody has run their evals with rea
 | `demo/` | The scripted run |
 
 [How it works, and why](docs/how-it-works.md) covers the design, its limits and moving it to another language.
+
+## What has been tried
+
+- The gate has run on GitHub, on all three systems, and came back green.
+- The queue, bisect and landing have run on real git repositories on one machine, in the demo and the tests, and
+  under simulated crashes and races. They have not yet landed anything on GitHub.
+- The flow has run with scripted agents only, not with real models. Neither have the skill evals.
 
 ## Credit
 

@@ -93,7 +93,9 @@ class GitHubGate:
             print(f"gate: {problem}")
             return Verdict.ERROR
         finally:
-            self.git.raw("push", "--quiet", remote, f":refs/heads/{branch}")
+            code, _, why = self.git.raw("push", "--quiet", remote, f":refs/heads/{branch}")
+            if code != 0:
+                print(f"gate: {branch} is still there, delete it by hand: {why.strip()}")
 
     def _wait(self, sha: str, before: set[int]) -> Verdict:
         deadline = time.monotonic() + self.config.gate.timeout_minutes * 60

@@ -8,7 +8,7 @@ flowchart LR
   T([Task]) --> A[Builder A] & B[Builder B]
   A & B -->|as X and Y, no names| R1[Reviewer 1] & R2[Reviewer 2]
   R1 & R2 -->|one signed commit| Q[[Merge queue]]
-  Q -->|exact commit| G{Linux, macOS, Windows}
+  Q -->|exact commit| G{Gate}
   G -->|green| M[(main)]
   G -.->|red: bisect, bounce one, land the rest| Q
 ```
@@ -65,17 +65,15 @@ pass alone break each other in the queue, and the later one is sent back.
    ```sh
    sluice queue --watch 30s
    ```
-   It needs a GitHub token in `GH_TOKEN` or a signed-in `gh`, and a git login that may delete branches. It starts
-   the gate on GitHub Actions. `--gate local` uses only this machine. To run
-   the queue on GitHub itself, set the secret `SLUICE_ATTEST_KEY` to the same key and the repository variable
-   `SLUICE_QUEUE` to `actions`.
+   It checks every candidate on this machine, in a clean copy of the exact commit. The git login needs to be
+   allowed to delete branches.
 5. **Close the side door.** In Settings, Rules, add a ruleset for `main` that restricts updates and allows only
-   the queue's identity to bypass it. A private repository needs GitHub Pro or higher for that. Until then the
-   audit reports pushes that went around the queue.
+   the queue's identity to bypass it. A private repository needs GitHub Pro or higher for that. Until then
+   `sluice audit` reports pushes that went around the queue.
 
-Each gate run costs money in a private repository. The first one here took a minute each on Linux and macOS and
-two on Windows, about $0.10 at GitHub's listed rates, most of it macOS. A free account includes $12 a month.
-Public repositories run free.
+Nothing here uses GitHub Actions. The price of that is one system per gate: a change that breaks only on Windows
+passes a gate on Linux. [The gate on three systems](docs/how-it-works.md#the-gate-on-three-systems) says how to turn
+Actions on if you want that later.
 
 ## The three projects
 
@@ -115,14 +113,16 @@ All six start out marked `untested`, because nobody has run their evals with rea
 | `evals/` | Decisions to test skills on, and the receipts |
 | `template/` | What `sluice init` writes, along with the skills and briefs |
 
-To build it yourself: `go build .`, then `./sluice check` for the full gate. A new version goes out through the
-`release` workflow, which runs each binary on its own system before it publishes any.
+To build it yourself: `go build .`, then `./sluice check` for the full gate. `tools/release.sh v0.2.0` builds the
+six release files on one machine and runs the one for that machine with nothing but git in reach.
 
 [How it works, and why](docs/how-it-works.md) covers the design, its limits and other languages.
 
 ## What has been tried
 
-- The gate has run on GitHub, on all three systems, and came back green.
+- The full gate, with all the tests, has passed on Linux, macOS and Windows, built from source on each.
+- Of the release files, the Linux amd64 one has been run. The others are built the same way from the same code,
+  but nobody has run those exact files yet.
 - The queue, bisect and landing have run on real git repositories on one machine, in the demo and the tests, and
   under simulated crashes and races. They have not yet landed anything on GitHub.
 - The flow has run with scripted agents only, not with real models. Neither have the skill evals.

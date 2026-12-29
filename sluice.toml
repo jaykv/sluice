@@ -10,9 +10,10 @@ core = ["sluice.toml", "go.mod", "go.sum", ".github/*", "main.go", "internal/*",
   "sample/limiter/core.go"]
 
 [gate]
+timeout_minutes = 25
+# Used only by `sluice queue --gate github`: the workflow to start and the jobs that must pass.
 workflow = "gate.yml"
 required = ["linux", "macos", "windows"]
-timeout_minutes = 25
 
 # A check passes only if it exits 0 and `work` shows that it did at least `min_work`: the sum of
 # the pattern's group, or the number of matches if it has none. {sluice} is this program and

@@ -7,14 +7,17 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
-// laid maps what this program carries to where it goes in a project.
-var laid = []struct{ from, to string }{
+// placed is something this program carries, and where it goes in a project.
+type placed struct{ from, to string }
+
+// laid is what every project gets.
+var laid = []placed{
 	{"template/sluice.toml", "sluice.toml"},
 	{"template/AGENTS.md", "AGENTS.md"},
-	{"template/workflows", ".github/workflows"},
 	{".agents/skills", ".agents/skills"},
 	{"evals", "evals"},
 	{"projects", "projects"},
@@ -22,11 +25,16 @@ var laid = []struct{ from, to string }{
 }
 
 func runInit(c *call) (int, error) {
+	actions := c.Bool("github-actions", false, "also write the workflows for a gate on GitHub Actions")
 	if err := c.parse(0, 0); err != nil {
 		return 0, err
 	}
+	items := laid
+	if *actions {
+		items = append(slices.Clone(laid), placed{"template/workflows", ".github/workflows"})
+	}
 	wrote, kept := 0, 0
-	for _, item := range laid {
+	for _, item := range items {
 		err := fs.WalkDir(c.app.Assets, item.from, func(name string, entry fs.DirEntry, err error) error {
 			if err != nil || entry.IsDir() {
 				return err

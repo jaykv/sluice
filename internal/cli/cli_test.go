@@ -89,12 +89,16 @@ func TestInitGivesAProjectThatWorks(t *testing.T) {
 	s.says(s.sluice(2, "charter", "marketing"), "no project")
 	s.says(s.sluice(0, "audit", "--quick"), "landed nothing yet")
 	s.says(s.sluice(0, "audit"), "never shown to help")
-	gate, err := os.ReadFile(filepath.Join(repo.Root, ".github/workflows/gate.yml"))
-	testkit.Must(t, err)
-	s.says(string(gate), "SLUICE_VERSION: v9.9.9")
+	if _, err := os.Stat(filepath.Join(repo.Root, ".github")); !os.IsNotExist(err) {
+		t.Errorf("init wrote workflows nobody asked for: %v", err)
+	}
 	head := testkit.Git(t, repo, "rev-parse", "HEAD")
 	s.sluice(0, "check", "--sha", head, "skills")
 	s.says(s.sluice(2, "check", "skills", "--sha", strings.Repeat("0", 40)), "but HEAD is")
+	s.says(s.sluice(0, "init", "--github-actions"), "wrote 3 files")
+	gate, err := os.ReadFile(filepath.Join(repo.Root, ".github/workflows/gate.yml"))
+	testkit.Must(t, err)
+	s.says(string(gate), "SLUICE_VERSION: v9.9.9")
 	testkit.Must(t, filepath.WalkDir(repo.Root, func(path string, entry fs.DirEntry, err error) error {
 		if err == nil && !entry.IsDir() && !strings.Contains(path, ".git"+string(filepath.Separator)) {
 			text, err := os.ReadFile(path)

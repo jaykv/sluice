@@ -47,7 +47,7 @@ const (
 func commands() []command {
 	return []command{
 		{name: "demo", text: "Run the whole factory in seconds, with scripted agents and no network", run: runDemo},
-		{name: "init", args: "[flags]", text: "Set this repository up: settings, skills, charters and workflows", run: runInit},
+		{name: "init", args: "[flags]", text: "Set this repository up: settings, skills and charters", run: runInit},
 		{name: "check", args: "[flags] [check...]", text: "Run the gate's checks on this checkout, or only the ones named", run: runCheck},
 		{name: "run", args: "[flags] tasks/<id>.toml", text: "Take one task through blinded build and review", run: runTask},
 		{name: "queue", args: "[flags]", text: "Land what is waiting", run: runQueue},
@@ -396,7 +396,7 @@ func repository(settings *config.Config) (string, error) {
 }
 
 func runQueue(c *call) (int, error) {
-	kind := c.String("gate", "github", "github, or local to use only this machine")
+	kind := c.String("gate", "local", "local, or github to run the checks on GitHub Actions")
 	watch := c.Duration("watch", 0, "keep going, looking this often, like 30s")
 	weak := c.Bool("no-workflows", false, "bounce changes to workflows, for a token that cannot push them")
 	if err := c.parse(0, 0); err != nil {
@@ -425,7 +425,7 @@ func runQueue(c *call) (int, error) {
 		}
 		judge = gate.GitHub{Config: settings, Repository: name, API: api, Poll: 10 * time.Second, Say: say}
 	default:
-		return 0, fmt.Errorf("--gate is github or local, not %q", *kind)
+		return 0, fmt.Errorf("--gate is local or github, not %q", *kind)
 	}
 	origin := remote.New(settings, secret)
 	origin.WeakToken = *weak

@@ -98,8 +98,8 @@ A receipt is a file, so somebody could write one by hand. It is a guard against 
 
 ## Using it on your own project
 
-Run `sluice init` in the project. It writes `sluice.toml`, the skills with their cases, the three briefs and
-the GitHub workflows, and never replaces a file that is there. Then:
+Run `sluice init` in the project. It writes `sluice.toml`, the skills with their cases, the three briefs
+and a first task, and never replaces a file that is there. Then:
 
 1. Put your test command in `sluice.toml`. Each check needs a `work` pattern that finds a number in its output,
    like `(\d+) passed`, or that matches once per piece of work, like `^ok`. Until then the gate stays red.
@@ -107,8 +107,21 @@ the GitHub workflows, and never replaces a file that is there. Then:
    `[mutation]` section of this repository.
 3. For benchmarks, any command that prints a line of JSON counters works. Copy the `[bench]` section.
 4. List what must land alone as `core`, and set `may_touch` for each project.
-5. The workflows download sluice from this repository's releases. While it is private, give your project a secret
+
+## The gate on three systems
+
+`sluice queue` runs the checks on the machine it is on. One machine is one system, so to hold a change to Linux,
+macOS and Windows at once you need machines for each. GitHub Actions is the way sluice knows, and it is off unless
+you ask for it:
+
+1. `sluice init --github-actions` adds three workflows: the gate, the queue and a weekly audit. From then on they
+   run on GitHub, and in a private repository they use up paid minutes.
+2. They download sluice from this repository's releases. While it is private, give your project a secret
    `SLUICE_DOWNLOAD_TOKEN` that can read it.
+3. `sluice queue --gate github` starts the gate there and waits for it. It needs a token in `GH_TOKEN` or a
+   signed-in `gh`.
+4. To run the queue itself there, set the secret `SLUICE_ATTEST_KEY` to your key and the repository variable
+   `SLUICE_QUEUE` to `actions`.
 
 ## What it needs at run time
 
@@ -118,7 +131,7 @@ the GitHub workflows, and never replaces a file that is there. Then:
 | `demo`, `init`, `prove`, `examples`, `tasks`, `autonomy`, `lint-skills` | Nothing more |
 | `run`, `eval`, `autonomy --measure` | The agent commands named in `sluice.toml` |
 | `check`, `mutate`, `bench` | Whatever your project's own tests need. For this repository that is Go. |
-| `queue` with the GitHub gate | A token in `GH_TOKEN`, or a signed-in `gh` |
+| `queue --gate github` | A token in `GH_TOKEN`, or a signed-in `gh` |
 
 ## Where it came from
 

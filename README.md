@@ -114,7 +114,11 @@ All six start out marked `untested`, because nobody has run their evals with rea
 | `template/` | What `sluice init` writes, along with the skills and briefs |
 
 To build it yourself: `go build .`, then `./sluice check` for the full gate. `tools/release.sh v0.2.0` builds the
-six release files on one machine and runs the one for that machine with nothing but git in reach.
+six release files on one machine and runs the one for that machine with nothing but git in reach. To publish them:
+
+```sh
+gh release create v0.2.0 dist/* --repo jaykv/sluice --title v0.2.0 --notes "One file per system."
+```
 
 [How it works, and why](docs/how-it-works.md) covers the design, its limits and other languages.
 

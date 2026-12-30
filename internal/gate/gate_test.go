@@ -112,6 +112,27 @@ func TestRunNamesUnknownChecks(t *testing.T) {
 	}
 }
 
+func TestRunParallelPreservesOrder(t *testing.T) {
+	cfg := &config.Config{
+		Gate: config.Gate{
+			TimeoutMinutes: 1,
+			Parallel:       true,
+			Checks: []config.Check{
+				{Name: "slow-a", Run: []string{"go", "version"}, Work: `go version`, MinWork: 1},
+				{Name: "fast-b", Run: []string{"go", "version"}, Work: `go version`, MinWork: 1},
+				{Name: "slow-c", Run: []string{"go", "version"}, Work: `go version`, MinWork: 1},
+			},
+		},
+		Flow: config.Flow{Quick: []string{"fast-b"}},
+	}
+	var names []string
+	testkit.Must(t, Run(cfg, t.TempDir(), "", nil, func(o Outcome) {
+		testkit.Same(t, o.Name, o.OK, true)
+		names = append(names, o.Name)
+	}))
+	testkit.Same(t, "order", names, []string{"slow-a", "fast-b", "slow-c"})
+}
+
 // onGitHub asks the gate about a commit, against a scripted API and a real remote.
 func onGitHub(t *testing.T, polls [][]workflowRun, ends []Job, broken string) (queue.Verdict, []string, string) {
 	t.Helper()

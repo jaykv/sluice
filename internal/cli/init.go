@@ -26,7 +26,11 @@ var laid = []placed{
 
 func runInit(c *call) (int, error) {
 	actions := c.Bool("github-actions", false, "also write the workflows for a gate on GitHub Actions")
+	preset := c.String("preset", "claude", "agent preset for sluice.toml: claude, mixed, or grok")
 	if err := c.parse(0, 0); err != nil {
+		return 0, err
+	}
+	if _, err := presetAgents(*preset); err != nil {
 		return 0, err
 	}
 	items := laid
@@ -43,6 +47,13 @@ func runInit(c *call) (int, error) {
 			text, err := fs.ReadFile(c.app.Assets, name)
 			if err != nil {
 				return err
+			}
+			if item.from == "template/sluice.toml" && *preset != "claude" {
+				replaced, err := applyPreset(string(text), *preset)
+				if err != nil {
+					return err
+				}
+				text = []byte(replaced)
 			}
 			if err := os.MkdirAll(filepath.Dir(to), 0o755); err != nil {
 				return err
@@ -68,4 +79,76 @@ func runInit(c *call) (int, error) {
 	}
 	fmt.Printf("wrote %d files, kept %d. Next: put your own checks in sluice.toml, then `sluice check`\n", wrote, kept)
 	return exitOK, nil
+}
+
+func presetAgents(name string) (string, error) {
+	switch name {
+	case "", "claude":
+		return "", nil
+	case "mixed":
+		return `[agents.builder_a]
+model = "opus"
+cmd = ["claude", "-p", "--model", "{model}", "--permission-mode", "acceptEdits", "--allowedTools", "Bash"]
+
+[agents.builder_b]
+model = "grok-build"
+cmd = ["grok", "--headless", "--model", "{model}"]
+
+[agents.reviewer_1]
+model = "gpt-5.4"
+cmd = ["codex", "exec", "--model", "{model}", "-"]
+
+[agents.reviewer_2]
+model = "gemini-2.5-pro"
+cmd = ["gemini", "-p", "--model", "{model}"]
+
+# For skill evals: who takes the test, and who compares answers that code cannot grade.
+[agents.subject]
+model = "sonnet"
+cmd = ["claude", "-p", "--model", "{model}", "--tools", ""]
+
+[agents.judge]
+model = "opus"
+cmd = ["claude", "-p", "--model", "{model}", "--tools", ""]`, nil
+	case "grok":
+		return `[agents.builder_a]
+model = "grok-4-heavy"
+cmd = ["grok", "--headless", "--model", "{model}"]
+
+[agents.builder_b]
+model = "grok-build"
+cmd = ["grok", "--headless", "--model", "{model}"]
+
+[agents.reviewer_1]
+model = "grok-4"
+cmd = ["grok", "--headless", "--model", "{model}"]
+
+[agents.reviewer_2]
+model = "grok-4-fast"
+cmd = ["grok", "--headless", "--model", "{model}"]
+
+# For skill evals: who takes the test, and who compares answers that code cannot grade.
+[agents.subject]
+model = "grok-4-fast"
+cmd = ["grok", "--headless", "--model", "{model}"]
+
+[agents.judge]
+model = "grok-4-heavy"
+cmd = ["grok", "--headless", "--model", "{model}"]`, nil
+	default:
+		return "", fmt.Errorf("unknown preset %q: choose claude, mixed, or grok", name)
+	}
+}
+
+func applyPreset(text, name string) (string, error) {
+	block, err := presetAgents(name)
+	if err != nil || block == "" {
+		return text, err
+	}
+	start := strings.Index(text, "[agents.builder_a]")
+	end := strings.Index(text, "\n# Three projects.")
+	if start < 0 || end < start {
+		return "", fmt.Errorf("template sluice.toml is missing agents section")
+	}
+	return text[:start] + block + "\n" + text[end:], nil
 }

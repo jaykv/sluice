@@ -56,6 +56,11 @@ func ParseReview(text string, labels []string) *Review {
 // Confirmed runs a repro in dir. Exit 1 shows the bug, 0 does not, and anything else is a broken
 // repro. It has to show it twice, so a flaky one does not count.
 func Confirmed(repro Repro, dir string, limit time.Duration) bool {
+	return ConfirmedIn(repro, dir, limit, nil)
+}
+
+// ConfirmedIn runs a repro in dir, optionally wrapped in an OS sandbox.
+func ConfirmedIn(repro Repro, dir string, limit time.Duration, sandbox []string) bool {
 	if len(repro.Run) == 0 {
 		return false
 	}
@@ -70,8 +75,12 @@ func Confirmed(repro Repro, dir string, limit time.Duration) bool {
 			return false
 		}
 	}
+	cmd, err := proc.WrapSandbox(sandbox, proc.Fill(repro.Run), dir)
+	if err != nil {
+		return false
+	}
 	for range 2 {
-		if proc.Run(proc.Fill(repro.Run), dir, proc.AgentEnv(), limit, "").Code != 1 {
+		if proc.Run(cmd, dir, proc.AgentEnv(), limit, "").Code != 1 {
 			return false
 		}
 	}

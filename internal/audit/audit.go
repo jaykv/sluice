@@ -2,6 +2,7 @@
 package audit
 
 import (
+	"encoding/json"
 	"fmt"
 	"maps"
 	"os"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/jaykv/sluice/internal/config"
 	"github.com/jaykv/sluice/internal/eval"
+	"github.com/jaykv/sluice/internal/flow"
 	"github.com/jaykv/sluice/internal/git"
 	"github.com/jaykv/sluice/internal/mutate"
 	"github.com/jaykv/sluice/internal/queue"
@@ -102,6 +104,69 @@ func Excused(config *config.Config) ([]string, error) {
 		for _, line := range slices.Sorted(maps.Keys(excused)) {
 			found = append(found, fmt.Sprintf("%s:%d %s", target.Path, line, excused[line]))
 		}
+	}
+	return found, nil
+}
+
+// FactoryStats summarizes queue health (G7) and review effectiveness (G8) from the ledger and
+// recorded runs under .sluice/runs/.
+func FactoryStats(root string, ledger []queue.Event) ([]string, error) {
+	var found []string
+	bounces := map[string]int{}
+	flaky := 0
+	for _, e := range ledger {
+		switch e.Event {
+		case "bounced":
+			bounces[e.ID]++
+		case "flaky":
+			flaky++
+		}
+	}
+	if flaky > 0 {
+		found = append(found, fmt.Sprintf("gate flaked %d time(s) (red turned green on retry)", flaky))
+	}
+	for _, id := range slices.Sorted(maps.Keys(bounces)) {
+		if bounces[id] >= 2 {
+			found = append(found, fmt.Sprintf("task %s bounced %d times (candidate for a permanent check)", id, bounces[id]))
+		}
+	}
+	paths, err := filepath.Glob(filepath.Join(root, ".sluice", "runs", "*.json"))
+	if err != nil {
+		return nil, err
+	}
+	if len(paths) == 0 {
+		return found, nil
+	}
+	submitted, escalated, claimed, live, baseFailing := 0, 0, 0, 0, 0
+	var totalMs int64
+	for _, path := range paths {
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			return nil, err
+		}
+		var run flow.Outcome
+		if json.Unmarshal(raw, &run) != nil {
+			continue
+		}
+		if run.Status == flow.Submitted {
+			submitted++
+		} else {
+			escalated++
+		}
+		for _, r := range run.Rounds {
+			claimed += r.Claimed
+			live += len(r.Live)
+			baseFailing += len(r.BaseFailing)
+			for _, st := range r.Stats {
+				totalMs += st.DurationMs
+			}
+		}
+	}
+	found = append(found, fmt.Sprintf("runs: %d submitted, %d escalated (%ds total agent time)",
+		submitted, escalated, totalMs/1000))
+	if claimed > 0 {
+		found = append(found, fmt.Sprintf("review repros: %d of %d reproduced (%d%%), %d also failed on base",
+			live, claimed, live*100/claimed, baseFailing))
 	}
 	return found, nil
 }

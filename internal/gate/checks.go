@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jaykv/sluice/internal/config"
@@ -59,23 +60,59 @@ func Judge(check config.Check, result proc.Result) (Outcome, error) {
 	return outcome, nil
 }
 
-// Run runs the checks in dir, or only the ones named, and hands each outcome to report.
-func Run(config *config.Config, dir, base string, only []string, report func(Outcome)) error {
+// Run runs the checks in dir, or only the ones named, and hands each outcome to report in config
+// order. When gate.parallel is set, quick checks run concurrently first, then the remaining checks
+// run concurrently.
+func Run(cfg *config.Config, dir, base string, only []string, report func(Outcome)) error {
 	for _, name := range only {
-		if !slices.ContainsFunc(config.Gate.Checks, named(name)) {
+		if !slices.ContainsFunc(cfg.Gate.Checks, named(name)) {
 			return fmt.Errorf("no check called %q", name)
 		}
 	}
-	for _, check := range config.Gate.Checks {
-		if len(only) > 0 && !slices.Contains(only, check.Name) {
-			continue
+	var selected []config.Check
+	for _, check := range cfg.Gate.Checks {
+		if len(only) == 0 || slices.Contains(only, check.Name) {
+			selected = append(selected, check)
 		}
-		limit := time.Duration(config.Gate.TimeoutMinutes) * time.Minute
-		outcome, err := Judge(check, proc.Run(proc.Fill(check.Run, "base", base), dir, nil, limit, ""))
-		if err != nil {
-			return err
+	}
+	limit := time.Duration(cfg.Gate.TimeoutMinutes) * time.Minute
+	if !cfg.Gate.Parallel || len(selected) <= 1 {
+		for _, check := range selected {
+			outcome, err := Judge(check, proc.Run(proc.Fill(check.Run, "base", base), dir, nil, limit, ""))
+			if err != nil {
+				return err
+			}
+			report(outcome)
 		}
-		report(outcome)
+		return nil
+	}
+	var fast, slow []int
+	for i, check := range selected {
+		if slices.Contains(cfg.Flow.Quick, check.Name) {
+			fast = append(fast, i)
+		} else {
+			slow = append(slow, i)
+		}
+	}
+	outcomes := make([]Outcome, len(selected))
+	errs := make([]error, len(selected))
+	runTier := func(indices []int) {
+		var wg sync.WaitGroup
+		for _, idx := range indices {
+			wg.Go(func() {
+				check := selected[idx]
+				outcomes[idx], errs[idx] = Judge(check, proc.Run(proc.Fill(check.Run, "base", base), dir, nil, limit, ""))
+			})
+		}
+		wg.Wait()
+	}
+	runTier(fast)
+	runTier(slow)
+	for i := range selected {
+		if errs[i] != nil {
+			return errs[i]
+		}
+		report(outcomes[i])
 	}
 	return nil
 }

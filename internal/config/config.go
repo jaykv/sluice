@@ -16,11 +16,12 @@ import (
 var Roles = []string{"builder_a", "builder_b", "reviewer_1", "reviewer_2"}
 
 type Queue struct {
-	Remote      string   `toml:"remote"`
-	Main        string   `toml:"main"`
-	MaxBatch    int      `toml:"max_batch"`
-	GateRetries int      `toml:"gate_retries"`
-	Core        []string `toml:"core"`
+	Remote       string   `toml:"remote"`
+	Main         string   `toml:"main"`
+	MaxBatch     int      `toml:"max_batch"`
+	GateRetries  int      `toml:"gate_retries"`
+	FlakeRetries int      `toml:"flake_retries"`
+	Core         []string `toml:"core"`
 }
 
 type Check struct {
@@ -37,6 +38,7 @@ type Gate struct {
 	Workflow       string   `toml:"workflow"`
 	Required       []string `toml:"required"`
 	TimeoutMinutes int      `toml:"timeout_minutes"`
+	Parallel       bool     `toml:"parallel"`
 	Checks         []Check  `toml:"checks"`
 }
 
@@ -49,7 +51,8 @@ type Flow struct {
 	MaxRounds           int      `toml:"max_rounds"`
 	AgentTimeoutMinutes int      `toml:"agent_timeout_minutes"`
 	ReproTimeoutSeconds int      `toml:"repro_timeout_seconds"`
-	Quick               []string `toml:"quick"` // gate checks a candidate must pass before review
+	Quick               []string `toml:"quick"`   // gate checks a candidate must pass before review
+	Sandbox             []string `toml:"sandbox"` // optional OS sandbox wrapper ("auto" or command prefix)
 }
 
 type Project struct {
@@ -102,7 +105,10 @@ type Config struct {
 	Evals    Evals              `toml:"evals"`
 }
 
-var optional = []string{"mutation", "prove", "bench"}
+var (
+	optional     = []string{"mutation", "prove", "bench"}
+	optionalKeys = []string{"queue.flake_retries", "gate.parallel", "flow.sandbox"}
+)
 
 // Parse reads the text of a sluice.toml that lives in root.
 func Parse(text, root string) (*Config, error) {
@@ -125,10 +131,12 @@ func missing(meta toml.MetaData, kind reflect.Type, path ...string) string {
 	for i := range kind.NumField() {
 		key := kind.Field(i).Tag.Get("toml")
 		here := append(slices.Clone(path), key)
+		full := strings.Join(here, ".")
 		switch {
 		case key == "-", len(path) == 0 && slices.Contains(optional, key) && !meta.IsDefined(key):
+		case slices.Contains(optionalKeys, full) && !meta.IsDefined(here...):
 		case !meta.IsDefined(here...):
-			return strings.Join(here, ".")
+			return full
 		case kind.Field(i).Type.Kind() == reflect.Struct:
 			if gap := missing(meta, kind.Field(i).Type, here...); gap != "" {
 				return gap
@@ -162,6 +170,9 @@ func (c *Config) sane() error {
 	}
 	if c.Queue.MaxBatch < 1 {
 		return fmt.Errorf("max_batch must be at least 1")
+	}
+	if c.Queue.FlakeRetries < 0 {
+		return fmt.Errorf("flake_retries must be at least 0")
 	}
 	if c.Flow.MaxRounds < 1 || c.Flow.MaxRounds > 2 {
 		return fmt.Errorf("max_rounds must be 1 or 2")

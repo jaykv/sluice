@@ -531,3 +531,42 @@ func TestQueuesAsRecorded(t *testing.T) {
 		}
 	}
 }
+
+type scriptedGate struct {
+	verdicts []Verdict
+}
+
+func (g *scriptedGate) Verdict(sha string) Verdict {
+	v := g.verdicts[0]
+	if len(g.verdicts) > 1 {
+		g.verdicts = g.verdicts[1:]
+	}
+	return v
+}
+
+func TestFlakeRetriesAndTimestamps(t *testing.T) {
+	w := newWorld("a")
+	g := &scriptedGate{verdicts: []Verdict{Red, Green}}
+	q := New(w, g, core, 3, 1)
+	q.FlakeRetries = 1
+	q.Now = func() string { return "2026-12-29T00:00:00Z" }
+	_, err := q.Drain(10)
+	testkit.Must(t, err)
+	testkit.Same(t, "main", w.head(), "a")
+	testkit.Same(t, "gate runs", q.GateRuns, 2)
+	testkit.Same(t, "events", w.events, []Event{
+		{Event: "flaky", Submission: "a", Base: "root", Reason: "red turned green on retry", At: "2026-12-29T00:00:00Z"},
+		{Event: "landed", ID: "a", Submission: "sha-a", Base: "root", Main: "a", At: "2026-12-29T00:00:00Z"},
+	})
+
+	// Persistent red still bounces with no flaky event.
+	w2 := newWorld("a")
+	g2 := &scriptedGate{verdicts: []Verdict{Red, Red, Green}}
+	q2 := New(w2, g2, core, 3, 1)
+	q2.FlakeRetries = 1
+	_, err = q2.Drain(10)
+	testkit.Must(t, err)
+	testkit.Same(t, "main stayed root", w2.head(), "root")
+	testkit.Same(t, "bounced", w2.bounced, map[string]string{"a": "gate red at a"})
+	testkit.Same(t, "events", len(w2.events), 1)
+}

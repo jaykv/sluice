@@ -430,6 +430,8 @@ func runQueue(c *call) (int, error) {
 	origin := remote.New(settings, secret)
 	origin.WeakToken = *weak
 	line := queue.New(origin, judge, settings.Queue.Core, settings.Queue.MaxBatch, settings.Queue.GateRetries)
+	line.FlakeRetries = settings.Queue.FlakeRetries
+	line.Now = func() string { return time.Now().UTC().Format(time.RFC3339) }
 	if _, err := origin.Main(); err != nil {
 		return 0, err
 	}
@@ -484,11 +486,16 @@ func runTasks(c *call) (int, error) {
 		return 0, err
 	}
 	state := map[string]string{}
+	reason := map[string]string{}
 	for _, event := range ledger {
-		state[event.ID] = event.Event
+		if event.Event == "landed" || event.Event == "bounced" {
+			state[event.ID] = event.Event
+			reason[event.ID] = event.Reason
+		}
 	}
 	for _, s := range waiting {
 		state[s.ID] = "waiting to land"
+		reason[s.ID] = ""
 	}
 	paths, err := filepath.Glob(filepath.Join(settings.Root, "tasks", "*.toml"))
 	if err != nil {
@@ -508,8 +515,12 @@ func runTasks(c *call) (int, error) {
 		if stands == "" {
 			stands = "open"
 		}
+		shown := stands
+		if stands == "bounced" && reason[task.ID] != "" {
+			shown = fmt.Sprintf("bounced (%s)", reason[task.ID])
+		}
 		if (*project == "" || *project == task.Project) && (*all || stands != "landed") {
-			fmt.Printf("%d  %s  [%s]  %s  %s\n", task.Priority, task.ID, task.Project, stands, task.Title)
+			fmt.Printf("%d  %s  [%s]  %s  %s\n", task.Priority, task.ID, task.Project, shown, task.Title)
 		}
 	}
 	return exitOK, nil
@@ -593,18 +604,26 @@ func runAudit(c *call) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	landed := 0
+	stats, err := audit.FactoryStats(settings.Root, ledger)
+	if err != nil {
+		return 0, err
+	}
+	landed, bounced := 0, 0
 	for _, event := range ledger {
-		if event.Event == "landed" {
+		switch event.Event {
+		case "landed":
 			landed++
+		case "bounced":
+			bounced++
 		}
 	}
-	fmt.Printf("# Audit of %s\n\nLedger: %d landed, %d bounced\n", main[:12], landed, len(ledger)-landed)
+	fmt.Printf("# Audit of %s\n\nLedger: %d landed, %d bounced\n", main[:12], landed, bounced)
 	for _, section := range []struct {
 		title string
 		items []string
 	}{
 		{"Around the queue", strays},
+		{"Factory metrics (G7 / G8)", stats},
 		{fmt.Sprintf("Planted bugs that survived (killed %d)", report.Killed), weak},
 		{"Skills to prove or cut", debt},
 		{"Lines excused from mutation", excused},

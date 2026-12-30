@@ -12,12 +12,13 @@ import (
 
 // Event is one line of the ledger.
 type Event struct {
-	Event      string `json:"event"` // "landed" or "bounced"
+	Event      string `json:"event"` // "landed", "bounced", or "flaky"
 	ID         string `json:"id"`
 	Submission string `json:"submission"`
 	Base       string `json:"base"`
 	Main       string `json:"main,omitempty"`
 	Reason     string `json:"reason,omitempty"`
+	At         string `json:"at,omitempty"`
 }
 
 // Bounce sends a submission back, saying why.
@@ -59,13 +60,16 @@ var ErrLineStopped = errors.New("main is red")
 
 // Queue lands submissions. Make one with New.
 type Queue struct {
-	Remote   Remote
-	Gate     Gate
-	Core     []string
-	MaxBatch int
-	Retries  int // how often to ask again when the gate gives no verdict
-	GateRuns int
-	known    map[string]Verdict
+	Remote       Remote
+	Gate         Gate
+	Core         []string
+	MaxBatch     int
+	Retries      int           // how often to ask again when the gate gives no verdict
+	FlakeRetries int           // how often to re-run a red verdict to catch a flaky gate
+	Now          func() string // optional UTC clock for ledger event timestamps
+	GateRuns     int
+	known        map[string]Verdict
+	flaked       []string
 }
 
 func New(remote Remote, gate Gate, core []string, maxBatch, retries int) *Queue {
@@ -78,14 +82,31 @@ func (q *Queue) Check(sha string) Verdict {
 	if verdict, seen := q.known[sha]; seen {
 		return verdict
 	}
+	var verdict Verdict
 	for range q.Retries + 1 {
 		q.GateRuns++
-		if verdict := q.Gate.Verdict(sha); verdict == Green || verdict == Red {
-			q.known[sha] = verdict
-			return verdict
+		verdict = q.Gate.Verdict(sha)
+		if verdict == Green {
+			q.known[sha] = Green
+			return Green
+		}
+		if verdict == Red {
+			break
 		}
 	}
-	return Unknown
+	if verdict != Red {
+		return Unknown
+	}
+	for range q.FlakeRetries {
+		q.GateRuns++
+		if q.Gate.Verdict(sha) == Green {
+			q.flaked = append(q.flaked, sha)
+			q.known[sha] = Green
+			return Green
+		}
+	}
+	q.known[sha] = Red
+	return Red
 }
 
 // Steps is one cycle. It yields before every outside effect, and leaves its error in fail.
@@ -188,13 +209,22 @@ func (q *Queue) finish(base, new string, landed []Submission, bounced []Bounce) 
 	if new != base && q.known[new] != Green {
 		return fmt.Errorf("refusing to land %s: this exact commit was not seen green", new)
 	}
+	now := ""
+	if q.Now != nil {
+		now = q.Now()
+	}
 	var events []Event
+	for _, sha := range q.flaked {
+		events = append(events, Event{Event: "flaky", Submission: sha, Base: base,
+			Reason: "red turned green on retry", At: now})
+	}
+	q.flaked = nil
 	for _, s := range landed {
-		events = append(events, Event{Event: "landed", ID: s.ID, Submission: s.SHA, Base: base, Main: new})
+		events = append(events, Event{Event: "landed", ID: s.ID, Submission: s.SHA, Base: base, Main: new, At: now})
 	}
 	for _, b := range bounced {
 		events = append(events, Event{Event: "bounced", ID: b.Submission.ID, Submission: b.Submission.SHA,
-			Base: base, Reason: b.Reason})
+			Base: base, Reason: b.Reason, At: now})
 	}
 	_, err := q.Remote.Commit(base, new, landed, bounced, events)
 	return err // losing a race for main is no error: the next cycle starts over

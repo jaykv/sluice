@@ -1,17 +1,22 @@
 # Everything the factory enforces, in one place. This file is core, so edits to it land alone.
 #
 # Written by `sluice init`. Start with the first check under [gate] and with [projects].
+# Two halves:
+#   1. Deterministic factory (queue, gate) — machines enforce.
+#   2. Probabilistic agents & judgment (flow, agents, projects, evals) — models propose.
 
 [queue]
 remote = "origin"
 main = "main"
 max_batch = 3
 gate_retries = 1
+flake_retries = 1
 # A change to any of these goes through the gate by itself. `*` crosses folders.
 core = ["sluice.toml", ".github/*"]
 
 [gate]
 timeout_minutes = 25
+parallel = true
 # Used only by `sluice queue --gate github`: the workflow to start and the jobs that must pass.
 workflow = "gate.yml"
 required = ["linux", "macos", "windows"]
@@ -37,6 +42,8 @@ max_rounds = 2
 agent_timeout_minutes = 45
 repro_timeout_seconds = 120
 quick = ["tests"]
+# Optional OS sandbox for agents and repros: ["auto"] uses macOS sandbox-exec or Linux bwrap.
+# sandbox = ["auto"]
 
 # Four roles, four different models. Any command works: the prompt arrives on stdin, or in place
 # of {prompt}. Agents run in a throwaway copy of the project with no token and no signing key.

@@ -16,6 +16,7 @@ type Result struct {
 	Code     int
 	Out      string
 	TimedOut bool
+	Duration time.Duration
 }
 
 // Self is this program, for checks that call it.
@@ -58,6 +59,7 @@ next:
 
 // Run waits for a command and everything it started. A nil env means this process's own.
 func Run(cmd []string, dir string, env []string, timeout time.Duration, stdin string) Result {
+	started := time.Now()
 	if len(cmd) == 0 {
 		return Result{Code: 127, Out: "no command"}
 	}
@@ -70,18 +72,19 @@ func Run(cmd []string, dir string, env []string, timeout time.Duration, stdin st
 	killTree(command)
 	command.WaitDelay = 5 * time.Second
 	err := command.Run()
+	elapsed := time.Since(started)
 	text := strings.ToValidUTF8(strings.ReplaceAll(out.String(), "\r\n", "\n"), "\uFFFD")
 	if ctx.Err() != nil {
-		return Result{124, text, true}
+		return Result{Code: 124, Out: text, TimedOut: true, Duration: elapsed}
 	}
 	var exit *exec.ExitError
 	switch {
 	case err == nil || errors.Is(err, exec.ErrWaitDelay):
-		return Result{0, text, false}
+		return Result{Code: 0, Out: text, Duration: elapsed}
 	case errors.As(err, &exit) && exit.ExitCode() >= 0:
-		return Result{exit.ExitCode(), text, false}
+		return Result{Code: exit.ExitCode(), Out: text, Duration: elapsed}
 	case errors.As(err, &exit):
-		return Result{125, text + err.Error(), false} // ended by a signal
+		return Result{Code: 125, Out: text + err.Error(), Duration: elapsed} // ended by a signal
 	}
-	return Result{127, err.Error(), false}
+	return Result{Code: 127, Out: err.Error(), Duration: elapsed}
 }

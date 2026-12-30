@@ -165,7 +165,7 @@ func TestRunAndQueue(t *testing.T) {
 
 	forger := shell{t, repo.Root, []string{"SLUICE_ATTEST_KEY=" + strings.Repeat("z", 40)}}
 	s.says(forger.sluice(0, "queue", "--gate", "local"), `"event":"bounced"`, "no valid review attestation")
-	s.says(s.sluice(0, "tasks"), "bounced")
+	s.says(s.sluice(0, "tasks"), "bounced (has no valid review attestation)")
 
 	s.sluice(0, "run", "tasks/remaining.toml")
 	s.says(s.sluice(0, "queue", "--gate", "local"), `"event":"landed"`, "queue empty after 1 gate runs")
@@ -177,4 +177,24 @@ func TestRunAndQueue(t *testing.T) {
 	testkit.Git(t, repo, "pull", "--quiet", "origin", "main")
 	s.says(s.sluice(0, "prove"), "proved 1 claims")
 	s.says(s.sluice(0, "examples", "limiter.go", "examples.txt"), "checked 8 examples")
+}
+
+func TestInitPresets(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		preset string
+		wants  []string
+	}{
+		{"mixed", []string{`model = "grok-build"`, `"codex"`, `"gemini"`}},
+		{"grok", []string{`model = "grok-4-heavy"`, `"grok", "--headless"`}},
+	} {
+		dir := t.TempDir()
+		s := shell{t, dir, nil}
+		s.sluice(0, "init", "--preset", tc.preset)
+		raw, err := os.ReadFile(filepath.Join(dir, "sluice.toml"))
+		testkit.Must(t, err)
+		s.says(string(raw), tc.wants...)
+	}
+	s := shell{t, t.TempDir(), nil}
+	s.says(s.sluice(2, "init", "--preset", "nope"), `unknown preset "nope"`)
 }

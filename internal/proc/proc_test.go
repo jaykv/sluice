@@ -72,3 +72,34 @@ func TestAgentsNeverSeeSecrets(t *testing.T) {
 		t.Error("the wrong things were let through")
 	}
 }
+
+func TestDurationAndSandbox(t *testing.T) {
+	if got := play("fail", time.Minute); got.Duration <= 0 {
+		t.Errorf("expected positive duration, got %v", got.Duration)
+	}
+	cmd := []string{"echo", "hi"}
+	plain, err := WrapSandbox(nil, cmd, "/tmp/work")
+	if err != nil || !slices.Equal(plain, cmd) {
+		t.Errorf("empty sandbox: got %v, %v", plain, err)
+	}
+	custom, err := WrapSandbox([]string{"wrap", "--dir={dir}", "--"}, cmd, "/tmp/work")
+	if err != nil || !slices.Equal(custom, []string{"wrap", "--dir=/tmp/work", "--", "echo", "hi"}) {
+		t.Errorf("custom sandbox: got %v, %v", custom, err)
+	}
+	found := func(bin string) (string, error) { return "/usr/bin/" + bin, nil }
+	missing := func(bin string) (string, error) { return "", os.ErrNotExist }
+
+	mac, err := autoSandbox(cmd, t.TempDir(), "darwin", found)
+	if err != nil || len(mac) < 5 || mac[0] != "/usr/bin/sandbox-exec" || !strings.Contains(mac[2], "deny file-write*") {
+		t.Errorf("darwin auto: got %v, %v", mac, err)
+	}
+	lin, err := autoSandbox(cmd, t.TempDir(), "linux", found)
+	if err != nil || len(lin) < 6 || lin[0] != "/usr/bin/bwrap" {
+		t.Errorf("linux auto: got %v, %v", lin, err)
+	}
+	for _, goos := range []string{"darwin", "linux", "windows"} {
+		if _, err := autoSandbox(cmd, t.TempDir(), goos, missing); err == nil {
+			t.Errorf("%s with missing binary should fail closed", goos)
+		}
+	}
+}

@@ -78,13 +78,27 @@ type candidate struct {
 	problems []string
 }
 
+// CallStats records how one agent invocation behaved, for cost and reliability telemetry.
+type CallStats struct {
+	Code       int   `json:"code"`
+	TimedOut   bool  `json:"timed_out,omitempty"`
+	DurationMs int64 `json:"duration_ms"`
+	OutBytes   int   `json:"out_bytes"`
+}
+
+func statsOf(r proc.Result) CallStats {
+	return CallStats{Code: r.Code, TimedOut: r.TimedOut, DurationMs: r.Duration.Milliseconds(), OutBytes: len(r.Out)}
+}
+
 // Round is what happened in one round, for the record.
 type Round struct {
-	Candidates map[string]string   `json:"candidates"` // role to commit
-	Claimed    int                 `json:"claimed"`
-	Live       []string            `json:"live"` // titles of findings that reproduced
-	Blocked    map[string][]string `json:"blocked"`
-	Winner     string              `json:"winner,omitempty"`
+	Candidates  map[string]string    `json:"candidates"` // role to commit
+	Claimed     int                  `json:"claimed"`
+	Live        []string             `json:"live"`                   // titles of findings that reproduced
+	BaseFailing []string             `json:"base_failing,omitempty"` // live findings that also fail on base
+	Blocked     map[string][]string  `json:"blocked"`
+	Stats       map[string]CallStats `json:"stats,omitempty"`
+	Winner      string               `json:"winner,omitempty"`
 }
 
 const (
@@ -117,10 +131,15 @@ func New(config *config.Config, secret []byte, seed uint64) (*Factory, error) {
 		config.Independent()
 }
 
-func (f *Factory) ask(role, prompt, dir string) string {
+func (f *Factory) ask(role, prompt, dir string) proc.Result {
 	agent := f.config.Agents[role]
 	limit := time.Duration(f.config.Flow.AgentTimeoutMinutes) * time.Minute
-	return proc.Run(proc.Fill(agent.Cmd, "model", agent.Model, "prompt", prompt), dir, proc.AgentEnv(), limit, prompt).Out
+	cmd := proc.Fill(agent.Cmd, "model", agent.Model, "prompt", prompt)
+	wrapped, err := proc.WrapSandbox(f.config.Flow.Sandbox, cmd, dir)
+	if err != nil {
+		return proc.Result{Code: 127, Out: err.Error()}
+	}
+	return proc.Run(wrapped, dir, proc.AgentEnv(), limit, prompt)
 }
 
 // both runs work for two roles at once.
@@ -137,10 +156,11 @@ func both(work func(i int) error) error {
 	return errs[1]
 }
 
-// build lets a builder edit a copy of start. The result is one neutral commit on base, or nil if
-// nothing changed.
-func (f *Factory) build(role, base, start, prompt string) (*candidate, error) {
+// build lets a builder edit a copy of start. The result is one neutral commit on base, or a
+// blocked candidate with no commit if the builder crashed or timed out, or nil if nothing changed.
+func (f *Factory) build(role, base, start, prompt string) (*candidate, CallStats, error) {
 	var tree string
+	var res proc.Result
 	err := git.Scratch(func(space string) error {
 		work := filepath.Join(space, "project")
 		if err := f.git.Export(start, work); err != nil {
@@ -157,7 +177,10 @@ func (f *Factory) build(role, base, start, prompt string) (*candidate, error) {
 				return err
 			}
 		}
-		f.ask(role, prompt, work)
+		res = f.ask(role, prompt, work)
+		if res.TimedOut || res.Code != 0 {
+			return nil
+		}
 		if err := git.Remove(filepath.Join(work, ".git")); err != nil {
 			return err
 		}
@@ -172,18 +195,25 @@ func (f *Factory) build(role, base, start, prompt string) (*candidate, error) {
 		tree, err = own.Run("write-tree")
 		return err
 	})
+	stats := statsOf(res)
 	if err != nil {
-		return nil, err
+		return nil, stats, err
+	}
+	if res.TimedOut {
+		return &candidate{role: role, problems: []string{"builder timed out before finishing"}}, stats, nil
+	}
+	if res.Code != 0 {
+		return &candidate{role: role, problems: []string{fmt.Sprintf("builder exited %d", res.Code)}}, stats, nil
 	}
 	if same, err := f.git.Tree(base); err != nil || same == tree {
-		return nil, err
+		return nil, stats, err
 	}
 	date, err := f.git.Date(base)
 	if err != nil {
-		return nil, err
+		return nil, stats, err
 	}
 	commit, err := f.git.CommitTree(tree, base, "candidate", neutral, date)
-	return &candidate{role: role, commit: commit}, err
+	return &candidate{role: role, commit: commit}, stats, err
 }
 
 func (f *Factory) precheck(c *candidate, base string) error {
@@ -214,8 +244,9 @@ type shown struct {
 
 // review gives one reviewer's findings, or nil if it gave none that can be read. Labels are the
 // reviewer's own, so the caller translates them back.
-func (f *Factory) review(role string, task Task, base string, candidates []shown) (*Review, error) {
+func (f *Factory) review(role string, task Task, base string, candidates []shown) (*Review, CallStats, error) {
 	var review *Review
+	var stats CallStats
 	err := git.Scratch(func(packet string) error {
 		var labels []string
 		shape := Review{Findings: map[string][]Repro{}}
@@ -241,13 +272,18 @@ func (f *Factory) review(role string, task Task, base string, candidates []shown
 		}
 		prompt := fmt.Sprintf(reviewPrompt, strings.Join(labels, " and "), task.Goal, task.bars(), example)
 		for range 2 {
-			if review = ParseReview(f.ask(role, prompt, packet), labels); review != nil {
+			res := f.ask(role, prompt, packet)
+			stats = statsOf(res)
+			if res.TimedOut || res.Code != 0 {
+				continue
+			}
+			if review = ParseReview(res.Out, labels); review != nil {
 				break
 			}
 		}
 		return nil
 	})
-	return review, err
+	return review, stats, err
 }
 
 // shows says whether a repro holds for a commit, in a clean copy of it.
@@ -258,7 +294,7 @@ func (f *Factory) shows(repro Repro, commit string) (bool, error) {
 		if err := f.git.Export(commit, dir); err != nil {
 			return err
 		}
-		holds = Confirmed(repro, dir, time.Duration(f.config.Flow.ReproTimeoutSeconds)*time.Second)
+		holds = ConfirmedIn(repro, dir, time.Duration(f.config.Flow.ReproTimeoutSeconds)*time.Second, f.config.Flow.Sandbox)
 		return nil
 	})
 	return holds, err
@@ -276,16 +312,22 @@ func (f *Factory) Run(task Task, base string) (Outcome, error) {
 
 	for range f.config.Flow.MaxRounds {
 		var built [2]*candidate
+		var buildStats [2]CallStats
 		if err := both(func(i int) (err error) {
-			built[i], err = f.build(config.Roles[i], base, starts[i].commit, starts[i].prompt)
+			built[i], buildStats[i], err = f.build(config.Roles[i], base, starts[i].commit, starts[i].prompt)
 			return err
 		}); err != nil {
 			return outcome, err
 		}
-		round := Round{Candidates: map[string]string{}, Blocked: map[string][]string{}, Live: []string{}}
+		round := Round{
+			Candidates: map[string]string{},
+			Blocked:    map[string][]string{},
+			Live:       []string{},
+			Stats:      map[string]CallStats{config.Roles[0]: buildStats[0], config.Roles[1]: buildStats[1]},
+		}
 		var ready []*candidate
 		for _, c := range built {
-			if c == nil {
+			if c == nil || c.commit == "" {
 				continue
 			}
 			round.Candidates[c.role] = c.commit
@@ -303,16 +345,18 @@ func (f *Factory) Run(task Task, base string) (Outcome, error) {
 
 		var votes []string
 		if len(ready) > 0 {
-			reviews, err := f.reviewBoth(task, base, ready)
+			reviews, revStats, err := f.reviewBoth(task, base, ready)
 			if err != nil {
 				return outcome, err
 			}
+			round.Stats[config.Roles[2]] = revStats[0]
+			round.Stats[config.Roles[3]] = revStats[1]
 			if reviews == nil {
 				outcome.Rounds = append(outcome.Rounds, round)
 				outcome.Reason = "a reviewer gave no readable review"
 				return outcome, nil
 			}
-			if votes, err = f.weigh(reviews, ready, &round); err != nil {
+			if votes, err = f.weigh(reviews, ready, base, &round); err != nil {
 				return outcome, err
 			}
 		}
@@ -330,7 +374,9 @@ func (f *Factory) Run(task Task, base string) (Outcome, error) {
 			starts[i] = fresh
 			if c != nil && len(c.problems) > 0 {
 				round.Blocked[c.role] = c.problems
-				starts[i] = start{c.commit, fmt.Sprintf(fixPrompt, task.Goal, task.bars(), strings.Join(c.problems, "\n\n"))}
+				if c.commit != "" {
+					starts[i] = start{c.commit, fmt.Sprintf(fixPrompt, task.Goal, task.bars(), strings.Join(c.problems, "\n\n"))}
+				}
 			}
 		}
 		if len(clean) > 0 {
@@ -363,7 +409,7 @@ type byCommit struct {
 
 // reviewBoth asks two reviewers at once, each with the candidates in its own order. It gives nil
 // unless both can be read.
-func (f *Factory) reviewBoth(task Task, base string, ready []*candidate) ([]byCommit, error) {
+func (f *Factory) reviewBoth(task Task, base string, ready []*candidate) ([]byCommit, [2]CallStats, error) {
 	var orders [2][]shown
 	for i := range orders {
 		for n, at := range f.dice.Perm(len(ready)) {
@@ -371,16 +417,17 @@ func (f *Factory) reviewBoth(task Task, base string, ready []*candidate) ([]byCo
 		}
 	}
 	var said [2]*Review
+	var stats [2]CallStats
 	if err := both(func(i int) (err error) {
-		said[i], err = f.review(config.Roles[2+i], task, base, orders[i])
+		said[i], stats[i], err = f.review(config.Roles[2+i], task, base, orders[i])
 		return err
 	}); err != nil {
-		return nil, err
+		return nil, stats, err
 	}
 	var reviews []byCommit
 	for i, review := range said {
 		if review == nil {
-			return nil, nil
+			return nil, stats, nil
 		}
 		translated := byCommit{findings: map[string][]Repro{}}
 		for _, c := range orders[i] {
@@ -391,12 +438,14 @@ func (f *Factory) reviewBoth(task Task, base string, ready []*candidate) ([]byCo
 		}
 		reviews = append(reviews, translated)
 	}
-	return reviews, nil
+	return reviews, stats, nil
 }
 
-// weigh keeps only live repros, and tries one that holds for one candidate on all of them.
-func (f *Factory) weigh(reviews []byCommit, ready []*candidate, round *Round) ([]string, error) {
+// weigh keeps only live repros, tries one that holds for one candidate on all of them, and
+// checks whether each live repro also fails on base so regressions and spec checks stay distinct.
+func (f *Factory) weigh(reviews []byCommit, ready []*candidate, base string, round *Round) ([]string, error) {
 	var live []Repro
+	var baseFail []bool
 	var votes []string
 	for _, review := range reviews {
 		votes = append(votes, review.prefer)
@@ -411,20 +460,31 @@ func (f *Factory) weigh(reviews []byCommit, ready []*candidate, round *Round) ([
 					return nil, err
 				}
 				if holds {
+					onBase, err := f.shows(repro, base)
+					if err != nil {
+						return nil, err
+					}
 					live = append(live, repro)
+					baseFail = append(baseFail, onBase)
 					round.Live = append(round.Live, repro.Title)
+					if onBase {
+						round.BaseFailing = append(round.BaseFailing, repro.Title)
+					}
 				}
 			}
 		}
 	}
 	for _, c := range ready {
-		for _, repro := range live {
+		for i, repro := range live {
 			holds, err := f.shows(repro, c.commit)
 			if err != nil {
 				return nil, err
 			}
 			if holds {
 				text := repro.Title + "\nThis fails: " + strings.Join(repro.Run, " ")
+				if baseFail[i] {
+					text += "\n(note: this repro also exits 1 on base)"
+				}
 				for name, content := range repro.Files {
 					text += "\n--- " + name + "\n" + content
 				}

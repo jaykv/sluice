@@ -150,3 +150,32 @@ func MergeBase(repo git.Repo, config config.Queue) (string, error) {
 	}
 	return "", fmt.Errorf("cannot find %s to compare with, looked for %s", config.Main, strings.Join(places, ", "))
 }
+
+// VerifyPinned checks that no gate check defined at base was removed or had its min_work lowered.
+func VerifyPinned(repo git.Repo, base string, current *config.Config) error {
+	if base == "" {
+		return nil
+	}
+	code, text, _ := repo.Raw("", "show", base+":sluice.toml")
+	if code != 0 {
+		return nil
+	}
+	prev, err := config.Parse(text, current.Root)
+	if err != nil {
+		return nil
+	}
+	now := map[string]config.Check{}
+	for _, c := range current.Gate.Checks {
+		now[c.Name] = c
+	}
+	for _, old := range prev.Gate.Checks {
+		cur, ok := now[old.Name]
+		if !ok {
+			return fmt.Errorf("gate check %q from base %s was removed", old.Name, base[:min(12, len(base))])
+		}
+		if cur.MinWork < old.MinWork {
+			return fmt.Errorf("gate check %q lowered min_work from %d to %d", old.Name, old.MinWork, cur.MinWork)
+		}
+	}
+	return nil
+}

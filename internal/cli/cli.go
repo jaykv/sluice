@@ -8,6 +8,7 @@ import (
 	"io"
 	"io/fs"
 	"math/rand/v2"
+	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -23,10 +24,12 @@ import (
 	"github.com/jaykv/sluice/internal/flow"
 	"github.com/jaykv/sluice/internal/gate"
 	"github.com/jaykv/sluice/internal/git"
+	"github.com/jaykv/sluice/internal/inbox"
 	"github.com/jaykv/sluice/internal/mutate"
 	"github.com/jaykv/sluice/internal/prove"
 	"github.com/jaykv/sluice/internal/queue"
 	"github.com/jaykv/sluice/internal/remote"
+	"github.com/jaykv/sluice/internal/serve"
 	"github.com/jaykv/sluice/internal/skill"
 )
 
@@ -48,6 +51,8 @@ func commands() []command {
 	return []command{
 		{name: "demo", text: "Run the whole factory in seconds, with scripted agents and no network", run: runDemo},
 		{name: "init", args: "[flags]", text: "Set this repository up: settings, skills and charters", run: runInit},
+		{name: "serve", args: "[flags]", text: "Start the local HTTP/SSE API for sluice-ui (--demo for sample data)", run: runServe},
+		{name: "inbox", args: "[flags]", text: "List pending human decisions and raw ideas", run: runInbox},
 		{name: "check", args: "[flags] [check...]", text: "Run the gate's checks on this checkout, or only the ones named", run: runCheck},
 		{name: "run", args: "[flags] tasks/<id>.toml", text: "Take one task through blinded build and review", run: runTask},
 		{name: "queue", args: "[flags]", text: "Land what is waiting", run: runQueue},
@@ -142,6 +147,51 @@ func runDemoAgent(c *call) (int, error) {
 	return exitOK, demo.Agent(c.words[0], string(prompt))
 }
 
+func runServe(c *call) (int, error) {
+	addr := c.String("addr", "127.0.0.1:7420", "address to listen on")
+	demoMode := c.Bool("demo", false, "serve realistic sample factory data with no repository needed")
+	if err := c.parse(0, 0); err != nil {
+		return 0, err
+	}
+	var settings *config.Config
+	if !*demoMode {
+		var err error
+		if settings, err = here(); err != nil {
+			return 0, err
+		}
+	}
+	srv := serve.New(settings, *demoMode)
+	fmt.Printf("sluice API listening on http://%s (demo=%v)\n", *addr, *demoMode)
+	return exitOK, http.ListenAndServe(*addr, srv.Handler())
+}
+
+func runInbox(c *call) (int, error) {
+	if err := c.parse(0, 0); err != nil {
+		return 0, err
+	}
+	settings, err := here()
+	if err != nil {
+		return 0, err
+	}
+	decisions, err := inbox.LoadDecisions(settings.Root)
+	if err != nil {
+		return 0, err
+	}
+	ideas, err := inbox.LoadIdeas(settings.Root)
+	if err != nil {
+		return 0, err
+	}
+	fmt.Printf("Decisions waiting on you: %d\n", len(decisions))
+	for _, d := range decisions {
+		fmt.Printf("  %s  [%s/%s]  %s — %s\n", d.ID, d.Skill, d.Area, d.Title, d.Summary)
+	}
+	fmt.Printf("Ideas in intake: %d\n", len(ideas))
+	for _, idea := range ideas {
+		fmt.Printf("  %s  [%s · %s]  %s\n", idea.ID, idea.Project, idea.Stage, idea.Title)
+	}
+	return exitOK, nil
+}
+
 // based adds --base and gives a function that settles it once flags are parsed.
 func based(c *call) func(*config.Config) (string, error) {
 	base := c.String("base", "", "commit to compare with (default: where this left main)")
@@ -157,6 +207,7 @@ func based(c *call) func(*config.Config) (string, error) {
 func runCheck(c *call) (int, error) {
 	base := based(c)
 	sha := c.String("sha", "", "fail unless HEAD is exactly this commit and nothing is edited")
+	allowWeaken := c.Bool("allow-weaken", false, "allow removing checks or lowering min_work compared to base")
 	if err := c.parse(0, -1); err != nil {
 		return 0, err
 	}
@@ -173,6 +224,12 @@ func runCheck(c *call) (int, error) {
 	from, err := base(settings)
 	if err != nil {
 		return 0, err
+	}
+	if !*allowWeaken {
+		if err := gate.VerifyPinned(repo, from, settings); err != nil {
+			fmt.Println("FAIL gate-pin:", err)
+			return exitFailed, nil
+		}
 	}
 	head, err := repo.Head()
 	if err != nil {

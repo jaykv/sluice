@@ -225,6 +225,29 @@ func PromoteIdea(root, id string) (string, error) {
 	return filepath.ToSlash(filepath.Join("tasks", id+".toml")), nil
 }
 
+// UpdateIdeaStage updates an idea's stage, notes, and done_when criteria.
+func UpdateIdeaStage(root, id, stage, notes string, doneWhen []string) (Idea, error) {
+	if !validID.MatchString(id) {
+		return Idea{}, fmt.Errorf("invalid idea id %q", id)
+	}
+	path := filepath.Join(root, "ideas", id+".toml")
+	var idea Idea
+	if _, err := toml.DecodeFile(path, &idea); err != nil {
+		return Idea{}, err
+	}
+	idea.ID = id
+	if stage != "" {
+		idea.Stage = stage
+	}
+	if notes != "" {
+		idea.Notes = notes
+	}
+	if doneWhen != nil {
+		idea.DoneWhen = doneWhen
+	}
+	return SaveIdea(root, idea)
+}
+
 func slug(s string) string {
 	s = strings.ToLower(strings.TrimSpace(s))
 	var b strings.Builder

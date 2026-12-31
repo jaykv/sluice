@@ -38,8 +38,17 @@ func TestDemoServeLifecycle(t *testing.T) {
 	testkit.Must(t, json.Unmarshal(rec.Body.Bytes(), &created))
 
 	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest("POST", "/api/ideas/"+created.ID+"/stage",
+		bytes.NewBufferString(`{"stage":"ready","done_when":["builds clean"]}`)))
+	testkit.Same(t, "stage idea", rec.Code, http.StatusOK)
+
+	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest("POST", "/api/ideas/"+created.ID+"/promote", nil))
 	testkit.Same(t, "promote idea", rec.Code, http.StatusOK)
+
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest("POST", "/api/queue/cycle", nil))
+	testkit.Same(t, "queue cycle", rec.Code, http.StatusOK)
 
 	// Verify state updated
 	rec = httptest.NewRecorder()

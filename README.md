@@ -54,6 +54,20 @@ pass alone break each other in the queue, and the later one goes back.
 [Architecture](docs/architecture.md) explains the split between the deterministic checks and the model steps.
 [sluice-ui](https://github.com/jaykv/sluice-ui) is the separate control room app that connects to `sluice serve`.
 
+## Control room
+
+![Walkthrough of sluice-ui running against sluice serve --demo](https://raw.githubusercontent.com/jaykv/sluice-ui/main/docs/media/demo.gif)
+
+[Full WebM recording](https://github.com/jaykv/sluice-ui/blob/main/docs/media/demo.webm)
+
+| Morning briefing | Lander and gate walls |
+| --- | --- |
+| ![Morning briefing](https://raw.githubusercontent.com/jaykv/sluice-ui/main/docs/media/morning-briefing.png) | ![Lander and gate walls](https://raw.githubusercontent.com/jaykv/sluice-ui/main/docs/media/lander-walls.png) |
+
+| Idea to task board | Skills and autonomy |
+| --- | --- |
+| ![Idea to task board](https://raw.githubusercontent.com/jaykv/sluice-ui/main/docs/media/idea-board.png) | ![Skills and autonomy](https://raw.githubusercontent.com/jaykv/sluice-ui/main/docs/media/skills-autonomy.png) |
+
 ## Run it with real agents
 
 1. **Pick your agents.** `sluice.toml` defaults to `claude` with four models. Run `sluice init --preset mixed`

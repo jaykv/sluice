@@ -41,28 +41,30 @@ The others are `sluice-linux-amd64`, `sluice-linux-arm64`, `sluice-macos-amd64`,
 ## See it run
 
 ```sh
-sluice demo                  # the whole factory in seconds, with scripted agents and no network
-sluice init                  # set up the repository you are in (--preset mixed for 4 vendors)
-sluice help                  # everything else
+sluice demo            # run the factory locally with scripted agents and no network
+sluice init            # set up this repository (add --preset mixed for four vendors)
+sluice serve --demo    # start the local HTTP and SSE API for sluice-ui
+sluice inbox           # list pending human decisions and raw ideas
+sluice help            # list every command
 ```
 
 In the demo, one builder ships a bug that its own tests miss, and a reviewer proves it. Two changes that each
-pass alone break each other in the queue, and the later one is sent back.
+pass alone break each other in the queue, and the later one goes back.
 
-For how the **deterministic factory** (sandbox, tiered parallel gate, sole-writer queue) and the
-**probabilistic agents** (blinded build/review, eval-gated skills) divide the work, see
-[the architecture dichotomy](docs/architecture.md).
+[Architecture](docs/architecture.md) explains the split between the deterministic checks and the model steps.
+[sluice-ui](https://github.com/jaykv/sluice-ui) is the separate control room app that connects to `sluice serve`.
 
 ## Run it with real agents
 
-1. **Pick your agents.** `sluice.toml` defaults to `claude` with four models, or run `sluice init --preset mixed`
-   for a cross-vendor panel (`claude`, `grok`, `codex`, `gemini`). Any headless CLI that reads a prompt and edits
-   files works. Set `sandbox = ["auto"]` under `[flow]` to wrap agents and repros in macOS Seatbelt or Linux `bwrap`.
+1. **Pick your agents.** `sluice.toml` defaults to `claude` with four models. Run `sluice init --preset mixed`
+   for `claude`, `grok`, `codex`, and `gemini`. Any headless CLI that reads a prompt and edits files works.
+   Set `sandbox = ["auto"]` under `[flow]` to wrap agents and repros in macOS Seatbelt or Linux `bwrap`.
 2. **Make a signing key.** Only reviewed work carries its signature.
    ```sh
    export SLUICE_ATTEST_KEY=$(sluice keygen)
    ```
-3. **Give it a task.** Builders and reviewers run as you unless sandboxed, so use `flow.sandbox` or a container.
+3. **Give it a task.** Agents and repros run as your user unless `flow.sandbox` is set, so enable the sandbox
+   or run inside a container.
    ```sh
    sluice run tasks/remaining.toml
    ```
@@ -70,8 +72,8 @@ For how the **deterministic factory** (sandbox, tiered parallel gate, sole-write
    ```sh
    sluice queue --watch 30s
    ```
-   It checks every candidate on this machine, in a clean copy of the exact commit. The git login needs to be
-   allowed to delete branches.
+   It checks every candidate on this machine, in a clean copy of the exact commit. The git login needs
+   permission to delete branches.
 5. **Close the side door.** In Settings, Rules, add a ruleset for `main` that restricts updates and allows only
    the queue's identity to bypass it. A private repository needs GitHub Pro or higher for that. Until then
    `sluice audit` reports pushes that went around the queue.

@@ -140,9 +140,11 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/events", s.handleEvents)
 	mux.HandleFunc("POST /api/decisions/{id}/resolve", s.handleResolveDecision)
 	mux.HandleFunc("POST /api/ideas", s.handleCreateIdea)
+	mux.HandleFunc("POST /api/ideas/{id}/stage", s.handleUpdateIdeaStage)
 	mux.HandleFunc("POST /api/ideas/{id}/promote", s.handlePromoteIdea)
 	mux.HandleFunc("POST /api/skills/{name}", s.handleUpdateSkill)
 	mux.HandleFunc("POST /api/check", s.handleCheck)
+	mux.HandleFunc("POST /api/queue/cycle", s.handleQueueCycle)
 	return cors(mux)
 }
 
@@ -414,6 +416,81 @@ func (s *Server) handleCheck(w http.ResponseWriter, r *http.Request) {
 	}
 	s.notify()
 	writeJSON(w, http.StatusOK, map[string]any{"ok": ok, "outcomes": outcomes})
+}
+
+func (s *Server) handleUpdateIdeaStage(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	var req struct {
+		Stage    string   `json:"stage"`
+		Notes    string   `json:"notes"`
+		DoneWhen []string `json:"done_when"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	if s.Demo {
+		s.mu.Lock()
+		idx := slices.IndexFunc(s.demoState.Ideas, func(i inbox.Idea) bool { return i.ID == id })
+		if idx < 0 {
+			s.mu.Unlock()
+			writeErr(w, http.StatusNotFound, fmt.Errorf("idea %q not found", id))
+			return
+		}
+		if req.Stage != "" {
+			s.demoState.Ideas[idx].Stage = req.Stage
+		}
+		if req.Notes != "" {
+			s.demoState.Ideas[idx].Notes = req.Notes
+		}
+		if req.DoneWhen != nil {
+			s.demoState.Ideas[idx].DoneWhen = req.DoneWhen
+		}
+		updated := s.demoState.Ideas[idx]
+		s.mu.Unlock()
+		s.notify()
+		writeJSON(w, http.StatusOK, updated)
+		return
+	}
+	updated, err := inbox.UpdateIdeaStage(s.Config.Root, id, req.Stage, req.Notes, req.DoneWhen)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	s.notify()
+	writeJSON(w, http.StatusOK, updated)
+}
+
+func (s *Server) handleQueueCycle(w http.ResponseWriter, r *http.Request) {
+	if s.Demo {
+		s.mu.Lock()
+		now := time.Now().UTC().Format(time.RFC3339)
+		landed := 0
+		for i := range s.demoState.Tasks {
+			if s.demoState.Tasks[i].Status == "waiting" {
+				t := &s.demoState.Tasks[i]
+				t.Status = "landed"
+				s.demoState.Summary.Landed++
+				landed++
+				s.demoState.Ledger = append([]queue.Event{{
+					Event: "landed", ID: t.ID, Submission: "demo" + t.ID[:min(4, len(t.ID))],
+					Base: s.demoState.Head, Main: "main-next", At: now,
+				}}, s.demoState.Ledger...)
+			}
+		}
+		active := 0
+		for _, t := range s.demoState.Tasks {
+			if t.Status != "landed" {
+				active++
+			}
+		}
+		s.demoState.Summary.ActiveTasks = active
+		s.mu.Unlock()
+		s.notify()
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "landed": landed})
+		return
+	}
+	writeErr(w, http.StatusBadRequest, fmt.Errorf("run `sluice queue --gate local` with SLUICE_ATTEST_KEY to land live commits"))
 }
 
 // Snapshot builds the current factory state.
